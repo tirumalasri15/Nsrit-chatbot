@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "Student": {
+      "title": "Student",
+      "description": "NSRIT enrolled student profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Student user ID or Roll Number" },
+        "rollNumber": { "type": "string", "description": "University Roll Number (e.g. 22L31A0501)" },
+        "name": { "type": "string", "description": "Student full legal name" },
+        "branch": { "type": "string", "description": "Branch/Department (e.g. Computer Science & Engineering)" },
+        "year": { "type": "string", "description": "Academic Year and Semester (e.g. IV B.Tech II Sem)" },
+        "regulation": { "type": "string", "description": "Curriculum regulation (e.g. NR20, NR21)" },
+        "college": { "type": "string", "description": "Institute name" },
+        "email": { "type": "string", "description": "College institutional email" },
+        "phone": { "type": "string", "description": "Mobile contact number" },
+        "cgpa": { "type": "number", "description": "Cumulative Grade Point Average" }
+      },
+      "required": ["rollNumber", "name", "branch", "regulation", "email"]
+    },
+    "ServiceRequest": {
+      "title": "ServiceRequest",
+      "description": "Examination certificate application request",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique Request ID (EMS-YYYY-XXXXX)" },
+        "studentId": { "type": "string", "description": "Student ID reference" },
+        "studentName": { "type": "string", "description": "Student name" },
+        "rollNumber": { "type": "string", "description": "Student roll number" },
+        "serviceType": { "type": "string", "description": "Type of examination certificate service" },
+        "submittedAt": { "type": "string", "description": "ISO timestamp of application submission" },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last status update" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Submitted",
+            "Under Verification",
+            "Documents Required",
+            "Approved",
+            "Processing",
+            "Ready",
+            "Completed",
+            "Rejected"
+          ]
+        },
+        "remarks": { "type": "string", "description": "Administrative notes or document requirement instructions" },
+        "assignedTo": { "type": "string", "description": "Examination cell officer name" },
+        "certificateNumber": { "type": "string", "description": "Issued certificate verification number" },
+        "certificateUrl": { "type": "string", "description": "Path or URL to generated certificate" },
+        "deliveryMode": { "type": "string", "description": "In-Person Collection or Postal Dispatch" },
+        "purpose": { "type": "string", "description": "Purpose of applying for this certificate" }
+      },
+      "required": ["id", "studentId", "rollNumber", "serviceType", "status", "submittedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Status alert or notification for student",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Notification ID" },
+        "studentId": { "type": "string", "description": "Target student ID" },
+        "title": { "type": "string", "description": "Notification headline" },
+        "message": { "type": "string", "description": "Notification body" },
+        "type": { "type": "string", "enum": ["info", "success", "warning", "danger"] },
+        "requestId": { "type": "string", "description": "Related request ID" },
+        "createdAt": { "type": "string", "description": "Timestamp" },
+        "isRead": { "type": "boolean", "description": "Read status" }
+      },
+      "required": ["id", "studentId", "title", "message", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Administrative action trail",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Audit log entry ID" },
+        "adminName": { "type": "string", "description": "Officer name" },
+        "adminRole": { "type": "string", "description": "Admin designation" },
+        "action": { "type": "string", "description": "Action performed" },
+        "requestId": { "type": "string", "description": "Affected Request ID" },
+        "studentRoll": { "type": "string", "description": "Student roll number" },
+        "timestamp": { "type": "string", "description": "Timestamp" },
+        "remarks": { "type": "string", "description": "Remarks or notes recorded" }
+      },
+      "required": ["id", "adminName", "action", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": "Student",
+      "description": "Collection of student academic and personal profiles"
+    },
+    "/serviceRequests/{requestId}": {
+      "schema": "ServiceRequest",
+      "description": "Collection of student examination service requests"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Notifications generated for students"
+    },
+    "/auditLogs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Log of actions taken by examination cell officers"
+    }
+  }
+}

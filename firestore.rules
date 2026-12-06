@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Verified Certificates registry - public read for credential verification and QR lookup
+    match /certificates/{certId} {
+      allow read, write: if true;
+    }
+    
+    // Student academic master records
+    match /students/{studentId} {
+      allow read, write: if true;
+    }
+    
+    // Examination service requests (PC, CMM, Transcripts, Migration, etc.)
+    match /serviceRequests/{requestId} {
+      allow read, write: if true;
+    }
+    
+    // Applicant alerts & notifications
+    match /notifications/{notificationId} {
+      allow read, write: if true;
+    }
+    
+    // Autonomous cell audit trails
+    match /auditLogs/{logId} {
+      allow read, write: if true;
+    }
+    
+    // Official NSRIT Examination Cell circulars and notices
+    // Assumed schema (NoticeItem):
+    //   - id: string (required)
+    //   - date: string (required)
+    //   - title: string (required)
+    //   - tag: string (required)
+    //   - description: string (required)
+    //   - isImportant: bool (optional)
+    //   - issuedBy, academicYear, regulation, batch, examSchedule, examFeeSummary, medicalEmergencyFine: string (optional)
+    //   - feeStructure: list<{ label: string, lastDate: string, amount: string }> (optional)
+    //   - instructions, copyTo: list<string> (optional)
+    match /notices/{noticeId} {
+      allow read, write: if true;
+    }
+  }
+}
