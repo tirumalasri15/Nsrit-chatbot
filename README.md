@@ -1,19 +1,35 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# NSRIT Chatbot
 
-# Run and deploy your AI Studio app
+## Run and Deploy Your AI Chatbot
 
-This contains everything you need to run your app locally.
-https://ai.studio/apps/09c3c9d9-527a-45c1-8463-dc3d03596e46
+This project contains everything needed to run the chatbot locally.
+
+## Prerequisites
+- Node.js
+- Gemini API Key
 
 ## Run Locally
 
-**Prerequisites:**  Node.js
-
-
 1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+
+   ```bash
+   npm install
+   ```
+
+2. Add your Gemini API key to `.env.local`:
+
+   ```env
+   GEMINI_API_KEY=your_api_key_here
+   ```
+
+3. Start the application:
+
+   ```bash
+   npm run dev
+   ```
+
+## Project
+
+AI-powered chatbot for NSRIT student services.
+
+**Note:** Never upload your actual API key to GitHub.
