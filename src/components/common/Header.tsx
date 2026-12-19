@@ -7,15 +7,13 @@ import {
   User,
   LogOut,
   ShieldCheck,
-  RefreshCw,
-  ExternalLink,
-  GraduationCap,
   Menu,
 } from 'lucide-react';
 import { StudentProfile, AdminProfile, NotificationItem } from '../../types';
+import type { AuthRole } from '../../context/AuthContext';
 
 interface HeaderProps {
-  role: 'student' | 'admin' | null;
+  role: AuthRole | null;
   student?: StudentProfile | null;
   admin?: AdminProfile | null;
   notifications?: NotificationItem[];
@@ -24,11 +22,17 @@ interface HeaderProps {
   onOpenProfile?: () => void;
   onOpenLoginModal?: () => void;
   onLogout: () => void;
-  onResetData: () => void;
   onToggleSidebar?: () => void;
   onRequestClick?: (requestId: string) => void;
+  onNavigateHome?: () => void;
   onNavigatePublicVerification?: () => void;
 }
+
+const ROLE_LABEL: Record<AuthRole, string> = {
+  student: 'Student',
+  staff: 'Staff',
+  coe: 'Controller of Examinations',
+};
 
 export const Header: React.FC<HeaderProps> = ({
   role,
@@ -40,9 +44,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenProfile,
   onOpenLoginModal,
   onLogout,
-  onResetData,
   onToggleSidebar,
   onRequestClick,
+  onNavigateHome,
   onNavigatePublicVerification,
 }) => {
   return (
@@ -51,7 +55,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center justify-between h-16 gap-3">
           {/* Left: Mobile Menu Toggle + Logo */}
           <div className="flex items-center gap-3">
-            {role && (
+            {role && onToggleSidebar && (
               <button
                 onClick={onToggleSidebar}
                 className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-none"
@@ -60,7 +64,13 @@ export const Header: React.FC<HeaderProps> = ({
                 <Menu className="w-5 h-5" />
               </button>
             )}
-            <div className="cursor-pointer" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+            <div
+              className="cursor-pointer"
+              onClick={() => {
+                if (onNavigateHome) onNavigateHome();
+                else window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            >
               <NSRITLogo size="sm" showSubtitle={false} />
             </div>
             {/* Desktop Institution Subtext */}
@@ -141,33 +151,45 @@ export const Header: React.FC<HeaderProps> = ({
                   className="flex items-center gap-2 p-1.5 sm:pr-3 rounded-xl hover:bg-slate-100 transition-colors border border-slate-200/60"
                   title="View Student Profile"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center border border-blue-200">
+                  <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center border border-indigo-200">
                     {student.name.charAt(0)}
                   </div>
                   <div className="hidden md:flex flex-col text-left">
                     <span className="text-xs font-bold text-slate-800 leading-tight">
                       {student.name}
                     </span>
-                    <span className="text-[10px] text-slate-500 font-mono leading-none">
-                      {student.rollNumber}
+                    <span className="text-[10px] text-indigo-600 font-mono leading-none">
+                      {ROLE_LABEL.student} • {student.rollNumber}
                     </span>
                   </div>
                 </button>
               </>
             )}
 
-            {role === 'admin' && admin && (
+            {(role === 'staff' || role === 'coe') && admin && (
               <div className="flex items-center gap-2">
                 <div className="hidden sm:flex flex-col text-right">
                   <span className="text-xs font-bold text-slate-900 leading-tight">
                     {admin.name}
                   </span>
-                  <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 px-1.5 py-0.2 rounded border border-purple-200">
-                    Controller of Examinations
+                  <span
+                    className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border ${
+                      role === 'coe'
+                        ? 'text-amber-800 bg-amber-50 border-amber-200'
+                        : 'text-teal-800 bg-teal-50 border-teal-200'
+                    }`}
+                  >
+                    {ROLE_LABEL[role]}
                   </span>
                 </div>
-                <div className="w-8 h-8 rounded-xl bg-purple-600 text-white font-bold text-xs flex items-center justify-center shadow-xs">
-                  COE
+                <div
+                  className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center shadow-xs ${
+                    role === 'coe'
+                      ? 'bg-slate-900 text-amber-400 border border-amber-400/50'
+                      : 'bg-teal-600 text-white'
+                  }`}
+                >
+                  {role === 'coe' ? 'COE' : 'STF'}
                 </div>
               </div>
             )}
@@ -176,34 +198,25 @@ export const Header: React.FC<HeaderProps> = ({
             {!role && onOpenLoginModal && (
               <button
                 onClick={onOpenLoginModal}
-                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-900 hover:bg-blue-950 text-white shadow-xs transition-all"
+                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-700 hover:bg-indigo-800 text-white shadow-xs transition-all"
               >
                 <User className="w-3.5 h-3.5" />
                 <span>Portal Sign In</span>
               </button>
             )}
 
-            {/* Logout or Demo Switch */}
+            {/* Sign Out */}
             {role && (
               <button
                 onClick={onLogout}
-                className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200/70 transition-colors"
                 title="Sign Out"
-                aria-label="Logout"
+                aria-label="Sign out"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sign out</span>
               </button>
             )}
-
-            {/* Demo Reset Button */}
-            <button
-              onClick={onResetData}
-              className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-              title="Reset Demo Data"
-              aria-label="Reset Data"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
           </div>
         </div>
       </div>

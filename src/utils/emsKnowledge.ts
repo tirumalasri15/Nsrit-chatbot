@@ -1,4 +1,5 @@
 import { NoticeItem, ServiceRequest, StudentProfile } from '../types';
+import { NSRIT_SERVICES } from '../data/servicesData';
 
 export interface BranchStats {
   branchCode: string;
@@ -153,11 +154,18 @@ function formatConciseCircularsText(notices: NoticeItem[]): string {
   const compact = notices.length > 2;
   return notices
     .map((n) => {
-      const lines: string[] = [`### ${n.title} (${n.date})`];
-      const meta = [n.regulation, n.batch].filter(Boolean).join(' • ');
+      const shortTitle = n.title
+        .replace(/^Semester End Examination\s*/i, '')
+        .replace(/^Supplementary Examination Notification:\s*/i, 'Supplementary: ')
+        .replace(/\s*AY \d{4}-\d{2,4}/gi, '')
+        .trim();
+      const lines: string[] = [`### ${shortTitle} (${n.date})`];
+      const meta = [n.regulation?.replace(/\s*\([^)]*\)/g, ''), n.batch?.replace(/\s*\([^)]*\)/g, '')]
+        .filter(Boolean)
+        .join(' • ');
       if (meta) lines.push(`- **Batch:** ${meta}`);
-      if (n.examSchedule) {
-        lines.push(`- **Schedule:** ${n.examSchedule.replace(/\s*\([^)]*\)\s*/g, '').trim()}`);
+      if (!compact && n.examSchedule) {
+        lines.push(`- **Exam:** ${n.examSchedule.replace(/\s*\([^)]*\)\s*/g, '').trim()}`);
       }
       if (n.feeStructure && n.feeStructure.length > 0) {
         const fees = n.feeStructure
@@ -165,7 +173,7 @@ function formatConciseCircularsText(notices: NoticeItem[]): string {
             const shortLabel = f.label
               .replace(/Without Late Fee/i, 'Regular')
               .replace(/With Late Fee of /i, '+');
-            return `${shortLabel}: **${f.amount}** (till ${f.lastDate})`;
+            return `${shortLabel}: **${f.amount.replace(/\s*\{[^}]*\}/g, '').replace(/\s*\([^)]*\)/g, '')}** (${f.lastDate})`;
           })
           .join(' | ');
         lines.push(`- **Fees:** ${fees}`);
@@ -173,14 +181,15 @@ function formatConciseCircularsText(notices: NoticeItem[]): string {
         lines.push(`- **Fee:** **${n.examFeeSummary}**`);
       }
       if (!compact && n.medicalEmergencyFine) {
-        lines.push(`- **Medical Emergency:** Rs. 5000/- fine (2 days before exam)`);
+        lines.push(`- **Medical Emergency:** Rs. 5000/- fine (2 days prior)`);
       }
       if (!compact && n.instructions && n.instructions.length > 0) {
-        const keyInst = n.instructions.filter((inst) =>
+        const keyInst = n.instructions.find((inst) =>
           /10th|aadhar|photo|google form|mentor|hall ticket/i.test(inst)
         );
-        const picked = (keyInst.length > 0 ? keyInst : n.instructions).slice(0, 2);
-        lines.push(`- **Key Instructions:** ${picked.join(' ')}`);
+        if (keyInst) {
+          lines.push(`- **Note:** ${keyInst}`);
+        }
       }
       return lines.join('\n');
     })
@@ -263,7 +272,34 @@ export function answerQueryDeterministically(
     }
   }
 
-  // 3. Circulars / Exam Notifications queries
+  // 3. Specific Certificate / Service lookup (before circulars so "PC fee" doesn't match circular keywords)
+  const serviceMatchers: Array<[RegExp, string]> = [
+    [/\b(duplicate\s*pc|lost\s*pc)\b/, 'duplicate_pc'],
+    [/\b(duplicate\s*cmm|lost\s*cmm)\b/, 'duplicate_cmm'],
+    [/\b(duplicate\s*(?:grade\s*)?memo|duplicate\s*sgm)\b/, 'duplicate_sgm'],
+    [/\b(memo\s*correction|marks\s*correction)\b/, 'memo_correction'],
+    [/\b(cert(?:ificate)?\s*correction|name\s*correction|dob\s*correction)\b/, 'cert_correction'],
+    [/\b(provisional|pc)\b/, 'pc'],
+    [/\b(cmm|consolidated)\b/, 'cmm'],
+    [/\b(semester\s*grade\s*memo|sgm|grade\s*memo)\b/, 'sgm'],
+    [/\b(migration)\b/, 'migration'],
+    [/\b(transcript|wes|foreign)\b/, 'transcript'],
+    [/\b(bonafide)\b/, 'bonafide'],
+    [/\b(original\s*degree|convocation|\bod\b)\b/, 'original_degree'],
+    [/\b(medium\s*of\s*instruction|rank\s*certificate|other\s*service)\b/, 'other_services'],
+  ];
+
+  for (const [regex, svcId] of serviceMatchers) {
+    if (regex.test(qLower)) {
+      const svc = NSRIT_SERVICES.find((s) => s.id === svcId);
+      if (svc) {
+        const docs = svc.requiredDocuments.slice(0, 3).join(', ');
+        return `### ${svc.name} (\`${svc.code}\`)\n- **Fee:** **₹${svc.fee}** • **Time:** ${svc.estimatedTime}\n- **Required Docs:** ${docs}\n- **Eligibility:** ${svc.eligibility}\n- Apply via **Apply for Service**.`;
+      }
+    }
+  }
+
+  // 4. Circulars / Exam Notifications queries
   const isCircularTopic =
     qLower.includes('circular') ||
     qLower.includes('notice') ||
@@ -276,7 +312,6 @@ export function answerQueryDeterministically(
     qLower.includes('ar20') ||
     qLower.includes('supplementary') ||
     qLower.includes('regular') ||
-    qLower.includes('readmitted') ||
     qLower.includes('late fee') ||
     qLower.includes('last date') ||
     qLower.includes('deadline') ||
@@ -288,12 +323,18 @@ export function answerQueryDeterministically(
 
   if (isCircularTopic) {
     // Filter relevant circulars if user asked about a specific one
+    const asksFifth = qLower.includes('5th') || qLower.includes('fifth') || qLower.includes('v sem');
+    const asksSeventh = qLower.includes('7th') || qLower.includes('seventh') || qLower.includes('vii sem');
+
     let matchedNotices = notices.filter((n) => {
       const hay = `${n.title} ${n.description} ${n.regulation || ''} ${n.batch || ''} ${n.tag} ${n.examSchedule || ''}`.toLowerCase();
-      if ((qLower.includes('5th') || qLower.includes('fifth') || qLower.includes('v sem') || qLower.includes('2024')) && hay.includes('fifth')) {
+      if (asksFifth && !asksSeventh && !hay.includes('fifth')) return false;
+      if (asksSeventh && !asksFifth && !hay.includes('seventh')) return false;
+
+      if ((asksFifth || qLower.includes('2024')) && hay.includes('fifth')) {
         return true;
       }
-      if ((qLower.includes('7th') || qLower.includes('seventh') || qLower.includes('vii sem')) && hay.includes('seventh')) {
+      if (asksSeventh && hay.includes('seventh')) {
         if (qLower.includes('readmitted') && !hay.includes('readmitted')) return false;
         if (qLower.includes('supplementary') && !hay.includes('supplementary')) return false;
         if (qLower.includes('regular') && !qLower.includes('supplementary') && !hay.includes('regular')) return false;
@@ -312,12 +353,12 @@ export function answerQueryDeterministically(
     });
 
     if (matchedNotices.length === 0) {
-      matchedNotices = notices;
+      matchedNotices = notices.slice(0, 4);
     }
 
     return `${formatConciseCircularsText(
       matchedNotices
-    )}\n\n*Need help? Room 104 (Admin Block) • examcell@nsrit.edu.in*`;
+    )}\n\n*Exam Cell: Room 104 • examcell@nsrit.edu.in*`;
   }
 
   // 4. Student Statistics, Toppers, CGPA Filters, Branch Lists
@@ -339,10 +380,10 @@ export function answerQueryDeterministically(
       return `No ${label} found with CGPA >= ${threshold}.`;
     }
     const preview = list
-      .slice(0, 10)
+      .slice(0, 5)
       .map((s, i) => `${i + 1}. **${s.name}** (\`${s.rollNumber}\` • ${s.branchCode}) — **${s.cgpa.toFixed(2)}**`)
       .join('\n');
-    const extra = list.length > 10 ? `\n\n*Showing top 10 of ${list.length} students.*` : '';
+    const extra = list.length > 5 ? `\n\n*Showing top 5 of ${list.length} students.*` : '';
     return `### **${list.length}** ${label} with CGPA >= **${threshold}**\n\n${preview}${extra}`;
   }
 
@@ -356,10 +397,10 @@ export function answerQueryDeterministically(
       return `No ${label} found with CGPA < ${threshold}.`;
     }
     const preview = list
-      .slice(0, 10)
+      .slice(0, 5)
       .map((s, i) => `${i + 1}. **${s.name}** (\`${s.rollNumber}\` • ${s.branchCode}) — **${s.cgpa.toFixed(2)}**`)
       .join('\n');
-    const extra = list.length > 10 ? `\n\n*Showing first 10 of ${list.length} students.*` : '';
+    const extra = list.length > 5 ? `\n\n*Showing first 5 of ${list.length} students.*` : '';
     return `### **${list.length}** ${label} with CGPA < **${threshold}**\n\n${preview}${extra}`;
   }
 
@@ -453,36 +494,21 @@ export function answerQueryDeterministically(
 
     if (scored.length > 0 && scored[0].hits >= Math.min(2, tokens.length)) {
       const bestHits = scored[0].hits;
-      const topMatches = scored.filter((x) => x.hits === bestHits).slice(0, 10).map((x) => x.student);
-      return `Found **${topMatches.length}** matching student record(s):\n\n${topMatches
-        .map(formatStudentCard)
-        .join('\n\n')}`;
+      const topMatches = scored.filter((x) => x.hits === bestHits).slice(0, 3).map((x) => x.student);
+      return `${topMatches.map(formatStudentCard).join('\n\n')}`;
     }
   }
 
-  // 6. Existing EMS services fallback
-  if (qLower.includes('provisional') || qLower.includes('pc')) {
-    return `### **Provisional Certificate (PC) Details**\n\n- **Required Documents:** Scanned Grade Memos (Sem I-I to IV-II), SSC Certificate, Aadhaar Card, No-Dues Clearance.\n- **Processing Time:** 3 - 5 Working Days.\n- **Fee:** ₹350.\n- **Eligibility:** All prescribed credits cleared with zero active backlogs.\n\nYou can apply directly online through **Apply for Service**.`;
-  }
-
-  if (qLower.includes('cmm') || qLower.includes('consolidated')) {
-    return `### **Consolidated Marks Memo (CMM) Details**\n\n- **Required Documents:** Scanned grade memos of all semesters, SSC certificate, Student ID.\n- **Processing Time:** 5 - 7 Working Days.\n- **Fee:** ₹450.\n- **Purpose:** Comprehensive transcript displaying total marks, credit breakdown, SGPA, and final CGPA.\n\nApply via **Apply for Service** > **Consolidated Marks Memo**.`;
-  }
-
-  if (qLower.includes('transcript') || qLower.includes('wes') || qLower.includes('foreign')) {
-    return `### **Official Sealed Transcripts & WES Transmission**\n\n- **Options Available:** Official sealed physical transcripts or direct secure electronic transmission to evaluation agencies (WES, ICAS).\n- **Processing Time:** 3 - 5 Working Days.\n- **Fee:** ₹500–₹700.\n\nPlease provide your WES / Agency Reference Number during application.`;
-  }
-
+  // 6. Status & Contact fallback
   if (qLower.includes('status') || qLower.includes('my request') || qLower.includes('track')) {
     if (loggedInRequests.length > 0) {
       const list = loggedInRequests
-        .map((r) => `- **${r.serviceName}** (ID: \`${r.id}\`): Currently **${r.status}**`)
+        .slice(0, 5)
+        .map((r) => `- **${r.serviceName}** (\`${r.id}\`): **${r.status}**`)
         .join('\n');
-      return `Here is your active request status:\n\n${list}\n\nCheck **My Requests** for detailed 6-stage visual timeline tracking.`;
+      return `### Active Requests\n${list}`;
     }
-    return `You have no active requests submitted under the currently logged-in account${
-      loggedInStudent ? ` (${loggedInStudent.rollNumber})` : ''
-    }. You can apply for certificates via **Apply for Service**.`;
+    return `No active requests found${loggedInStudent ? ` for \`${loggedInStudent.rollNumber}\`` : ''}. Apply via **Apply for Service**.`;
   }
 
   if (
@@ -492,7 +518,7 @@ export function answerQueryDeterministically(
     qLower.includes('room') ||
     qLower.includes('where')
   ) {
-    return `### **NSRIT Examination Cell Contact Information**\n\n- **Location:** Room 104, Administrative Block, NSRIT Campus, Sontyam, Visakhapatnam.\n- **Counter Timings:** Monday - Saturday, 9:30 AM - 4:30 PM (Lunch break: 1:00 PM - 2:00 PM).\n- **Email:** examcell@nsrit.edu.in`;
+    return `### Examination Cell Contact\n- **Location:** Room 104, Administrative Block, NSRIT\n- **Timings:** Mon–Sat, 9:30 AM–4:30 PM (Lunch 1–2 PM)\n- **Email:** examcell@nsrit.edu.in`;
   }
 
   return `Ask me about:\n- **Students:** roll no (\`22NU1A0560\`), name, toppers, or CGPA filters\n- **Circulars:** exam dates, fees, deadlines, documents\n- **Certificates:** PC, CMM, Transcripts, or request status`;
