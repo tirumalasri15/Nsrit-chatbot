@@ -41,9 +41,9 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     {
       id: 'welcome-1',
       role: 'assistant',
-      text: `Hello ${
+      text: `Hi ${
         student ? student.name.split(' ')[0] : 'there'
-      }! I am the **NSRIT EMS Assistant**.\n\nI am connected to all **${activeNotices.length} official circulars/notices** and **${activeStudents.length} student records**. Ask me anything about:\n- Exam notifications, fees, late fee deadlines & instructions\n- Any student's roll number, CGPA, branch, email, or phone\n- Branch summaries, toppers, and certificate services`,
+      }! I am the **NSRIT EMS Assistant** (${activeNotices.length} circulars • ${activeStudents.length} students).\n\nAsk me about:\n- Exam dates, fees & deadlines\n- Student roll no, CGPA & toppers\n- Certificate services & request status`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -262,43 +262,68 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                       : 'bg-blue-600 text-white rounded-br-xs'
                   }`}
                 >
-                  <div className="whitespace-pre-wrap font-sans">
-                    {/* Render headings, bold, and inline code cleanly */}
-                    {msg.text.split('\n').map((line, idx) => {
-                      const isHeading = line.startsWith('### ');
-                      const cleanLine = isHeading ? line.slice(4) : line;
-                      const parts = cleanLine.split(/(\*\*.*?\*\*|`[^`]+`)/g);
-                      return (
-                        <p
-                          key={idx}
-                          className={`${idx > 0 ? 'mt-1.5' : ''} ${
-                            isHeading ? 'font-bold text-slate-900 text-[13px]' : ''
-                          }`}
-                        >
-                          {parts.map((part, pIdx) => {
-                            if (part.startsWith('**') && part.endsWith('**')) {
-                              return (
-                                <strong key={pIdx} className="font-bold">
-                                  {part.slice(2, -2)}
-                                </strong>
-                              );
-                            }
-                            if (part.startsWith('`') && part.endsWith('`')) {
-                              return (
-                                <code
-                                  key={pIdx}
-                                  className={`px-1 py-0.5 rounded font-mono text-[11px] ${
-                                    isBot ? 'bg-slate-100 text-blue-700' : 'bg-blue-700/60 text-white'
-                                  }`}
-                                >
-                                  {part.slice(1, -1)}
-                                </code>
-                              );
-                            }
-                            return part;
-                          })}
-                        </p>
-                      );
+                  <div className="space-y-1 font-sans">
+                    {msg.text.split('\n').map((rawLine, idx) => {
+                      const line = rawLine.trim();
+                      if (!line) return <div key={idx} className="h-1" />;
+
+                      const headingMatch = line.match(/^#{1,3}\s+(.*)$/);
+                      const isHeading = Boolean(headingMatch);
+                      const bulletMatch = !isHeading ? line.match(/^[-*]\s+(.*)$/) : null;
+                      const isBullet = Boolean(bulletMatch);
+                      const cleanLine = headingMatch
+                        ? headingMatch[1]
+                        : bulletMatch
+                          ? bulletMatch[1]
+                          : line;
+
+                      const parts = cleanLine.split(/(\*\*.*?\*\*|\*[^*]+\*|`[^`]+`)/g);
+                      const renderedParts = parts.map((part, pIdx) => {
+                        if (part.startsWith('**') && part.endsWith('**')) {
+                          return (
+                            <strong key={pIdx} className={`font-semibold ${isBot ? 'text-slate-900' : 'text-white'}`}>
+                              {part.slice(2, -2)}
+                            </strong>
+                          );
+                        }
+                        if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+                          return (
+                            <em key={pIdx} className={isBot ? 'text-slate-500' : 'text-blue-100'}>
+                              {part.slice(1, -1)}
+                            </em>
+                          );
+                        }
+                        if (part.startsWith('`') && part.endsWith('`')) {
+                          return (
+                            <code
+                              key={pIdx}
+                              className={`px-1 py-0.5 rounded font-mono text-[11px] ${
+                                isBot ? 'bg-slate-100 text-blue-700' : 'bg-blue-700/60 text-white'
+                              }`}
+                            >
+                              {part.slice(1, -1)}
+                            </code>
+                          );
+                        }
+                        return part;
+                      });
+
+                      if (isHeading) {
+                        return (
+                          <p key={idx} className="font-bold text-slate-900 text-[12.5px] pt-1">
+                            {renderedParts}
+                          </p>
+                        );
+                      }
+                      if (isBullet) {
+                        return (
+                          <div key={idx} className="flex items-start gap-1.5 pl-0.5">
+                            <span className={`mt-[5px] w-1 h-1 rounded-full shrink-0 ${isBot ? 'bg-blue-600' : 'bg-blue-200'}`} />
+                            <span className="flex-1">{renderedParts}</span>
+                          </div>
+                        );
+                      }
+                      return <p key={idx}>{renderedParts}</p>;
                     })}
                   </div>
                   <div

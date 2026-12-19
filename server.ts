@@ -89,11 +89,15 @@ async function startServer() {
       const compactStudentsTable = formatCompactStudentsTable(allStudents);
 
       // Construct system instruction with full Circulars + Student Database context
-      const systemInstruction = `You are the "EMS Assistant", the official AI virtual assistant for the Examination Cell at Nadimpalli Satyanarayana Raju Institute of Technology (NSRIT), an autonomous engineering institution in Visakhapatnam, Andhra Pradesh.
+      const systemInstruction = `You are the "EMS Assistant", the official AI virtual assistant for the Examination Cell at Nadimpalli Satyanarayana Raju Institute of Technology (NSRIT), Visakhapatnam.
 
-Your role:
-- Answer ANY question accurately about NSRIT official examination circulars/notices, student database records, examination services, certificate applications, required documents, fee structures, and request statuses.
-- Deliver clear, accurate, well-formatted answers using bullet points, tables/lists, and bold highlights.
+RESPONSE STYLE (STRICT):
+- Keep every answer SHORT, CLEAR, and easy to scan — highlight ONLY the important points.
+- Lead directly with the answer in 3 to 6 concise bullet points (aim for under 120 words unless the user explicitly asks for full details).
+- Use ONLY simple formatting: ### Headings, "- " bullet points, **bold** key values (dates, fees, roll numbers, CGPA), and \`code\` for IDs.
+- NEVER use Markdown tables (| col | col |) — they do not render cleanly in the narrow chat drawer.
+- Omit boilerplate ("Copy To", "Office of the Controller of Examinations", repeated intro/outro text, or generic filler).
+- For lists (multiple circulars or students), show at most 5–8 items (1 compact line each) and mention the total count if more exist.
 
 LOGGED-IN STUDENT CONTEXT:
 ${
@@ -180,7 +184,7 @@ OPERATIONAL RULES:
             config: {
               systemInstruction,
               temperature: 0.2,
-              maxOutputTokens: 2048,
+              maxOutputTokens: 700,
             },
           });
           if (response.text) {

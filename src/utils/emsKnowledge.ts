@@ -149,16 +149,50 @@ export function formatCompactStudentsTable(students: StudentProfile[]): string {
   return [header, ...rows].join('\n');
 }
 
+function formatConciseCircularsText(notices: NoticeItem[]): string {
+  const compact = notices.length > 2;
+  return notices
+    .map((n) => {
+      const lines: string[] = [`### ${n.title} (${n.date})`];
+      const meta = [n.regulation, n.batch].filter(Boolean).join(' • ');
+      if (meta) lines.push(`- **Batch:** ${meta}`);
+      if (n.examSchedule) {
+        lines.push(`- **Schedule:** ${n.examSchedule.replace(/\s*\([^)]*\)\s*/g, '').trim()}`);
+      }
+      if (n.feeStructure && n.feeStructure.length > 0) {
+        const fees = n.feeStructure
+          .map((f) => {
+            const shortLabel = f.label
+              .replace(/Without Late Fee/i, 'Regular')
+              .replace(/With Late Fee of /i, '+');
+            return `${shortLabel}: **${f.amount}** (till ${f.lastDate})`;
+          })
+          .join(' | ');
+        lines.push(`- **Fees:** ${fees}`);
+      } else if (n.examFeeSummary) {
+        lines.push(`- **Fee:** **${n.examFeeSummary}**`);
+      }
+      if (!compact && n.medicalEmergencyFine) {
+        lines.push(`- **Medical Emergency:** Rs. 5000/- fine (2 days before exam)`);
+      }
+      if (!compact && n.instructions && n.instructions.length > 0) {
+        const keyInst = n.instructions.filter((inst) =>
+          /10th|aadhar|photo|google form|mentor|hall ticket/i.test(inst)
+        );
+        const picked = (keyInst.length > 0 ? keyInst : n.instructions).slice(0, 2);
+        lines.push(`- **Key Instructions:** ${picked.join(' ')}`);
+      }
+      return lines.join('\n');
+    })
+    .join('\n\n');
+}
+
 function formatStudentCard(s: StudentProfile): string {
   return [
     `**${s.name}** (\`${s.rollNumber}\`)`,
-    `- **Branch:** ${s.branch} (${s.branchCode})`,
-    `- **Year / Batch:** ${s.year} | Batch: ${s.batch || `${s.admissionYear}-${s.completionYear}`} | Regulation: ${s.regulation}`,
-    `- **Gender:** ${s.gender}`,
-    `- **CGPA:** **${s.cgpa.toFixed(2)}**`,
-    `- **Email:** ${s.email}`,
-    `- **Phone:** ${s.phone}`,
-    `- **Status:** ${s.status || 'ACTIVE'}`,
+    `- **Branch & Batch:** ${s.branchCode} • ${s.year} (${s.batch || `${s.admissionYear}-${s.completionYear}`}, ${s.regulation})`,
+    `- **CGPA:** **${s.cgpa.toFixed(2)}** • **Gender:** ${s.gender} • **Status:** ${s.status || 'ACTIVE'}`,
+    `- **Contact:** ${s.email} • ${s.phone}`,
   ].join('\n');
 }
 
@@ -281,9 +315,9 @@ export function answerQueryDeterministically(
       matchedNotices = notices;
     }
 
-    return `Here are the matching **Official NSRIT Examination Circulars & Notices**:\n\n${formatFullCircularsText(
+    return `${formatConciseCircularsText(
       matchedNotices
-    )}\n\nFor further queries, contact **Room 104 (Administrative Block)** or **examcell@nsrit.edu.in**.`;
+    )}\n\n*Need help? Room 104 (Admin Block) • examcell@nsrit.edu.in*`;
   }
 
   // 4. Student Statistics, Toppers, CGPA Filters, Branch Lists
@@ -305,11 +339,11 @@ export function answerQueryDeterministically(
       return `No ${label} found with CGPA >= ${threshold}.`;
     }
     const preview = list
-      .slice(0, 25)
-      .map((s, i) => `${i + 1}. **${s.name}** (\`${s.rollNumber}\` - ${s.branchCode}) — CGPA: **${s.cgpa.toFixed(2)}**`)
+      .slice(0, 10)
+      .map((s, i) => `${i + 1}. **${s.name}** (\`${s.rollNumber}\` • ${s.branchCode}) — **${s.cgpa.toFixed(2)}**`)
       .join('\n');
-    const extra = list.length > 25 ? `\n\n*Showing top 25 of ${list.length} matching students.*` : '';
-    return `Found **${list.length}** ${label} with CGPA >= **${threshold}**:\n\n${preview}${extra}`;
+    const extra = list.length > 10 ? `\n\n*Showing top 10 of ${list.length} students.*` : '';
+    return `### **${list.length}** ${label} with CGPA >= **${threshold}**\n\n${preview}${extra}`;
   }
 
   if (cgpaBelowMatch) {
@@ -322,11 +356,11 @@ export function answerQueryDeterministically(
       return `No ${label} found with CGPA < ${threshold}.`;
     }
     const preview = list
-      .slice(0, 25)
-      .map((s, i) => `${i + 1}. **${s.name}** (\`${s.rollNumber}\` - ${s.branchCode}) — CGPA: **${s.cgpa.toFixed(2)}**`)
+      .slice(0, 10)
+      .map((s, i) => `${i + 1}. **${s.name}** (\`${s.rollNumber}\` • ${s.branchCode}) — **${s.cgpa.toFixed(2)}**`)
       .join('\n');
-    const extra = list.length > 25 ? `\n\n*Showing first 25 of ${list.length} matching students.*` : '';
-    return `Found **${list.length}** ${label} with CGPA < **${threshold}**:\n\n${preview}${extra}`;
+    const extra = list.length > 10 ? `\n\n*Showing first 10 of ${list.length} students.*` : '';
+    return `### **${list.length}** ${label} with CGPA < **${threshold}**\n\n${preview}${extra}`;
   }
 
   // Toppers / Highest / Lowest CGPA
@@ -339,25 +373,25 @@ export function answerQueryDeterministically(
     qLower.includes('top ')
   ) {
     const countMatch = qLower.match(/\btop\s+(\d+)\b/);
-    const limit = countMatch ? Math.min(parseInt(countMatch[1], 10), 25) : 10;
+    const limit = countMatch ? Math.min(parseInt(countMatch[1], 10), 15) : 5;
     const sorted = [...targetStudents].sort((a, b) => b.cgpa - a.cgpa).slice(0, limit);
     const stats = buildStudentSummaryStats(targetStudents);
-    const label = branchCode ? `${branchCode} Branch` : 'Overall';
-    return `### **${label} Top ${sorted.length} Students by CGPA (${stats.total} Total Students • Avg CGPA: ${stats.avgCgpa})**\n\n${sorted
+    const label = branchCode ? `${branchCode}` : 'Overall';
+    return `### **${label} Top ${sorted.length} (${stats.total} Students • Avg ${stats.avgCgpa})**\n\n${sorted
       .map(
         (s, i) =>
-          `${i + 1}. **${s.name}** (\`${s.rollNumber}\` • ${s.branchCode}) — CGPA: **${s.cgpa.toFixed(2)}**`
+          `${i + 1}. **${s.name}** (\`${s.rollNumber}\` • ${s.branchCode}) — **${s.cgpa.toFixed(2)}**`
       )
       .join('\n')}`;
   }
 
   if (qLower.includes('lowest cgpa') || qLower.includes('minimum cgpa')) {
-    const sorted = [...targetStudents].sort((a, b) => a.cgpa - b.cgpa).slice(0, 10);
-    const label = branchCode ? `${branchCode} Branch` : 'Overall';
-    return `### **${label} Lowest CGPA Records**\n\n${sorted
+    const sorted = [...targetStudents].sort((a, b) => a.cgpa - b.cgpa).slice(0, 5);
+    const label = branchCode ? `${branchCode}` : 'Overall';
+    return `### **${label} Lowest 5 CGPA**\n\n${sorted
       .map(
         (s, i) =>
-          `${i + 1}. **${s.name}** (\`${s.rollNumber}\` • ${s.branchCode}) — CGPA: **${s.cgpa.toFixed(2)}**`
+          `${i + 1}. **${s.name}** (\`${s.rollNumber}\` • ${s.branchCode}) — **${s.cgpa.toFixed(2)}**`
       )
       .join('\n')}`;
   }
@@ -378,21 +412,21 @@ export function answerQueryDeterministically(
       const b = stats.branches[0];
       if (!b) return `No students found for branch **${branchCode}**.`;
       const preview = targetStudents
-        .slice(0, 20)
-        .map((s, i) => `${i + 1}. **${s.name}** (\`${s.rollNumber}\`) — CGPA: **${s.cgpa.toFixed(2)}** • ${s.gender}`)
+        .slice(0, 8)
+        .map((s, i) => `${i + 1}. **${s.name}** (\`${s.rollNumber}\`) — **${s.cgpa.toFixed(2)}**`)
         .join('\n');
-      const more = targetStudents.length > 20 ? `\n\n*Showing first 20 of ${targetStudents.length} ${branchCode} students. Ask for a specific roll number or name to inspect any record.*` : '';
-      return `### **${b.branchName} (${b.branchCode}) Summary**\n\n- **Total Students:** ${b.count} (${b.male} Male, ${b.female} Female)\n- **Average CGPA:** ${b.avgCgpa} | **Highest:** ${b.maxCgpa} (${b.topper?.name} - \`${b.topper?.rollNumber}\`) | **Lowest:** ${b.minCgpa}\n\n${preview}${more}`;
+      const more = targetStudents.length > 8 ? `\n\n*Showing 8 of ${targetStudents.length} ${branchCode} students.*` : '';
+      return `### **${b.branchCode} Summary (${b.count} Students)**\n\n- **Gender:** ${b.male}M / ${b.female}F • **Avg CGPA:** ${b.avgCgpa}\n- **Topper:** **${b.topper?.name}** (\`${b.topper?.rollNumber}\`) — **${b.maxCgpa}**\n\n${preview}${more}`;
     }
 
     const branchLines = stats.branches
       .map(
         (b) =>
-          `- **${b.branchCode}** (${b.branchName}): **${b.count}** students (${b.male}M / ${b.female}F) • Avg CGPA: **${b.avgCgpa}** • Topper: **${b.topper?.name}** (${b.topper?.cgpa})`
+          `- **${b.branchCode}:** **${b.count}** (${b.male}M/${b.female}F) • Avg **${b.avgCgpa}** • Top: **${b.topper?.name}** (${b.topper?.cgpa})`
       )
       .join('\n');
 
-    return `### **NSRIT Student Database Summary (${stats.total} Total Records)**\n\n- **Gender Distribution:** ${stats.male} Male, ${stats.female} Female\n- **Overall Average CGPA:** ${stats.avgCgpa}\n\n**Branch-wise Breakdown:**\n${branchLines}`;
+    return `### **Student Summary (${stats.total} Total • Avg ${stats.avgCgpa})**\n\n- **Gender:** ${stats.male} Male, ${stats.female} Female\n${branchLines}`;
   }
 
   // 5. Name search across students (strip common question words and match tokens)
@@ -461,5 +495,5 @@ export function answerQueryDeterministically(
     return `### **NSRIT Examination Cell Contact Information**\n\n- **Location:** Room 104, Administrative Block, NSRIT Campus, Sontyam, Visakhapatnam.\n- **Counter Timings:** Monday - Saturday, 9:30 AM - 4:30 PM (Lunch break: 1:00 PM - 2:00 PM).\n- **Email:** examcell@nsrit.edu.in`;
   }
 
-  return `I am the **NSRIT EMS Assistant**, connected to **${students.length} student records** and **${notices.length} official notices & circulars**.\n\nYou can ask me:\n- **About any student:** e.g. *"Details of 22NU1A0560"*, *"Find student Koyya Sravanthi"*, *"CSE toppers"*, *"Students with CGPA above 9.0"*, *"Branch-wise student count"*\n- **About circulars:** e.g. *"Last date & fee for 5th sem regular AR23"*, *"7th sem supplementary 2022 batch details"*, *"What documents are needed for 7th sem regular?"*\n- **About certificates:** Provisional Certificate (PC), CMM, Transcripts, Migration, or Request Status.`;
+  return `Ask me about:\n- **Students:** roll no (\`22NU1A0560\`), name, toppers, or CGPA filters\n- **Circulars:** exam dates, fees, deadlines, documents\n- **Certificates:** PC, CMM, Transcripts, or request status`;
 }
