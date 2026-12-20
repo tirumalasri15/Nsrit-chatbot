@@ -13,6 +13,8 @@ import {
 } from "./src/utils/emsKnowledge";
 import type { NoticeItem, StudentProfile } from "./src/types";
 
+// Load .env.local first (matching README), then fall back to .env
+dotenv.config({ path: ".env.local" });
 dotenv.config();
 
 const PORT = 3000;
@@ -163,10 +165,9 @@ OPERATIONAL RULES:
       });
 
       const candidateModels = [
-        "gemini-2.5-flash",
-        "gemini-flash-latest",
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
+        "gemini-flash-latest",
       ];
 
       let replyText = "";
