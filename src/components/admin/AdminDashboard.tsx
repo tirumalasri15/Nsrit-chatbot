@@ -640,7 +640,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* TAB: STUDENTS LIST */}
+      {/* TAB: STUDENT LIST */}
       {currentTab === 'students' &&
         (() => {
           const branches = ['All', ...Array.from(new Set(students.map((s) => s.branchCode)))];
@@ -662,7 +662,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-bold text-[#1E3A5F]">
-                    Students List ({students.length} Records)
+                    Student List ({students.length} Records)
                   </h2>
                   <p className="text-xs text-[#64748B]">
                     Showing {filteredStudents.length} matching records across {branches.length - 1} branches
@@ -793,11 +793,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* TAB: DISPATCH & TRACKING */}
+      {/* TAB: DISPATCH & COLLECTION */}
       {currentTab === 'dispatch' && (
         <div className="space-y-4">
           <div>
-            <h2 className="text-lg font-bold text-[#1E3A5F]">Dispatch & Tracking</h2>
+            <h2 className="text-lg font-bold text-[#1E3A5F]">Dispatch & Collection</h2>
             <p className="text-xs text-[#64748B]">
               {toDispatch.length} certificates ready for counter pickup or courier • {completedCount} completed
             </p>

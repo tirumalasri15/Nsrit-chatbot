@@ -20,6 +20,7 @@ import { CertificatesView } from './components/student/CertificatesView';
 import { StudentProfileView } from './components/student/StudentProfileView';
 import { StudentAnnouncementsView } from './components/student/StudentAnnouncementsView';
 import { StudentNotificationsView } from './components/student/StudentNotificationsView';
+import { StudentApplyView } from './components/student/StudentApplyView';
 import { ApplyServiceModal } from './components/student/ApplyServiceModal';
 import { RequestDetailModal } from './components/student/RequestDetailModal';
 import { CertificatePreviewModal } from './components/student/CertificatePreviewModal';
@@ -260,11 +261,7 @@ function AppShell() {
   };
 
   const handleStudentTabSelect = (tab: string) => {
-    if (tab === 'apply') {
-      handleOpenApplyModal();
-      return;
-    }
-    if (tab === 'assistant') {
+    if (tab === 'helpdesk' || tab === 'assistant') {
       setIsAssistantOpen(true);
       return;
     }
@@ -274,6 +271,14 @@ function AppShell() {
     }
     setStudentTab(tab);
     navigate('/student');
+  };
+
+  const handleAdminTabSelect = (tab: string) => {
+    if (tab === 'helpdesk') {
+      setIsAssistantOpen(true);
+      return;
+    }
+    setAdminTab(tab);
   };
 
   const renderRoleBanner = (role: AuthRole) => {
@@ -344,8 +349,6 @@ function AppShell() {
                 onOpenLogin={() => navigate('/login/student')}
                 onOpenAssistant={() => setIsAssistantOpen(true)}
                 onNavigateVerify={handleNavigateVerify}
-                onNavigateServiceGuide={handleNavigateGuide}
-                notices={notices}
               />
             }
           />
@@ -389,7 +392,6 @@ function AppShell() {
                       onSelectTab={handleStudentTabSelect}
                       student={activeStudent}
                       unreadCount={unreadNotificationsCount}
-                      onLogout={handleLogout}
                       isOpenMobile={isMobileSidebarOpen}
                       onCloseMobile={() => setIsMobileSidebarOpen(false)}
                     />
@@ -403,10 +405,17 @@ function AppShell() {
                             student={activeStudent}
                             requests={studentRequests}
                             notices={notices}
-                            onApplyService={handleOpenApplyModal}
+                            onApplyService={(serviceId) => {
+                              if (serviceId) handleOpenApplyModal(serviceId);
+                              else setStudentTab('apply');
+                            }}
                             onRequestClick={handleRequestClick}
                             onNavigateTab={handleStudentTabSelect}
                           />
+                        )}
+
+                        {studentTab === 'apply' && (
+                          <StudentApplyView onApplyService={(id) => handleOpenApplyModal(id)} />
                         )}
 
                         {(studentTab === 'requests' || studentTab === 'track') && (
@@ -438,7 +447,7 @@ function AppShell() {
                           />
                         )}
 
-                        {studentTab === 'helpdesk' && (
+                        {studentTab === 'guide' && (
                           <ServiceGuideView
                             initialSelectedServiceId={selectedGuideServiceId}
                             onApplyService={handleOpenApplyModal}
@@ -480,7 +489,6 @@ function AppShell() {
                       staff={activeStaff}
                       verificationCount={verificationQueueCount}
                       notificationCount={0}
-                      onLogout={handleLogout}
                       isOpenMobile={isMobileSidebarOpen}
                       onCloseMobile={() => setIsMobileSidebarOpen(false)}
                     />
@@ -516,11 +524,10 @@ function AppShell() {
                   <div className="flex-1 flex min-w-0">
                     <AdminSidebar
                       currentTab={adminTab}
-                      onSelectTab={setAdminTab}
+                      onSelectTab={handleAdminTabSelect}
                       admin={activeAdmin}
                       pendingCount={pendingApprovalsCount}
                       dispatchCount={dispatchReadyCount}
-                      onLogout={handleLogout}
                       isOpenMobile={isMobileSidebarOpen}
                       onCloseMobile={() => setIsMobileSidebarOpen(false)}
                     />
@@ -535,7 +542,7 @@ function AppShell() {
                           students={students}
                           notices={notices}
                           currentTab={adminTab}
-                          onSelectTab={setAdminTab}
+                          onSelectTab={handleAdminTabSelect}
                           onOpenCertificatePreview={handleOpenCertificatePreview}
                           onOpenAssistant={() => setIsAssistantOpen(true)}
                         />

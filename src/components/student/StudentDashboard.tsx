@@ -432,7 +432,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               <div className="mt-4 pt-3 border-t border-[#E5EAF1] flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => onNavigateTab('helpdesk')}
+                  onClick={() => onNavigateTab('guide')}
                   className="text-xs font-medium text-[#64748B] hover:text-[#1E3A5F]"
                 >
                   Guidelines
