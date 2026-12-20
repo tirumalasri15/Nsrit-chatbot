@@ -61,61 +61,62 @@ export const PublicVerificationView: React.FC<PublicVerificationViewProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#F5F7FB] flex flex-col font-sans">
       {/* Top Bar */}
-      <div className="bg-slate-900 text-white py-3 px-4 border-b border-slate-800">
+      <div className="bg-[#1E3A5F] text-white py-3 px-4 border-b border-[#152B47]">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <NSRITLogo size="sm" variant="light" />
-            <div className="hidden sm:block h-6 w-px bg-slate-700" />
-            <span className="hidden sm:inline text-xs font-semibold text-slate-300">
+            <div className="hidden sm:block h-5 w-px bg-white/20" />
+            <span className="hidden sm:inline text-xs font-medium text-white/80">
               Autonomous Credential Verification Portal
             </span>
           </div>
 
           <button
+            type="button"
             onClick={onBackToHome}
-            className="text-xs font-bold text-blue-400 hover:text-blue-300 flex items-center gap-1.5 transition-colors"
+            className="text-xs font-semibold text-white/90 hover:text-white flex items-center gap-1.5 transition-colors"
           >
-            <span>Return to EMS Home</span>
+            <span>Return to EMS</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
       </div>
 
       {/* Main Container */}
-      <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-10 space-y-8">
+      <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-10 space-y-6">
         {/* Verification Hero Card */}
-        <div className="text-center max-w-2xl mx-auto space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">
-            <ShieldCheck className="w-4 h-4 text-blue-600" />
+        <div className="text-center max-w-2xl mx-auto space-y-2.5">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3156A5]/10 text-[#3156A5] text-xs font-semibold">
+            <ShieldCheck className="w-3.5 h-3.5" />
             <span>Public Academic Verification Repository</span>
           </div>
-          <h1 className="text-2xl sm:text-4xl font-black text-slate-900 font-display tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#1E3A5F] tracking-tight">
             Verify NSRIT Autonomous Credentials
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            For employers, background verification agencies, embassies, and universities worldwide
-            to validate certificates issued by NSRIT Examination Cell.
+          <p className="text-xs sm:text-sm text-[#64748B]">
+            For employers, background verification agencies, embassies, and universities
+            to validate certificates issued by the NSRIT Examination Cell.
           </p>
         </div>
 
         {/* Search Box */}
-        <div className="bg-white p-6 rounded-3xl shadow-lg border border-slate-200">
+        <div className="bg-white p-6 rounded-xl shadow-[0_1px_2px_rgba(30,58,95,0.04)] border border-[#E5EAF1]">
           <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
-              <Search className="w-5 h-5 text-slate-400 absolute left-4 top-3.5" />
+              <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-3" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Enter Certificate Serial Number (e.g. NSRIT-PC-2026-001245) or Roll No."
-                className="w-full pl-12 pr-4 py-3 rounded-2xl border border-slate-300 font-mono text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                placeholder="Enter Certificate Serial Number (e.g. NSRIT-PC-2026-001245)"
+                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#E5EAF1] bg-[#F5F7FB] focus:bg-white font-mono text-xs sm:text-sm text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#3156A5]/20 focus:border-[#3156A5]"
               />
             </div>
             <button
               type="submit"
-              className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-blue-600/20 transition-all flex items-center justify-center gap-2"
+              className="px-5 py-2.5 rounded-lg bg-[#3156A5] hover:bg-[#27468A] text-white font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shrink-0"
             >
               <ShieldCheck className="w-4 h-4" />
               <span>Verify Credential</span>
@@ -145,9 +146,9 @@ export const PublicVerificationView: React.FC<PublicVerificationViewProps> = ({
 
         {/* Search Results */}
         {hasSearched && result && result !== 'NOT_FOUND' && (
-          <div className="bg-white rounded-3xl shadow-xl border-2 border-emerald-500 overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-xl shadow-md border border-[#16845B]/40 overflow-hidden">
             {/* Verification Banner */}
-            <div className="bg-emerald-600 text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-[#16845B] text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-white text-emerald-600 flex items-center justify-center font-bold">
                   <CheckCircle2 className="w-6 h-6 stroke-[3]" />

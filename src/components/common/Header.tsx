@@ -8,15 +8,19 @@ import {
   LogOut,
   ShieldCheck,
   Menu,
+  BookOpen,
 } from 'lucide-react';
-import { StudentProfile, AdminProfile, NotificationItem } from '../../types';
+import { StudentProfile, AdminProfile, StaffProfile, NotificationItem } from '../../types';
 import type { AuthRole } from '../../context/AuthContext';
 
 interface HeaderProps {
   role: AuthRole | null;
   student?: StudentProfile | null;
-  admin?: AdminProfile | null;
+  admin?: AdminProfile | StaffProfile | null;
   notifications?: NotificationItem[];
+  unreadCount?: number;
+  onMarkNotificationRead?: (id: string) => void;
+  onMarkAllNotificationsRead?: () => void;
   onOpenSearch: () => void;
   onOpenAssistant: () => void;
   onOpenProfile?: () => void;
@@ -26,6 +30,7 @@ interface HeaderProps {
   onRequestClick?: (requestId: string) => void;
   onNavigateHome?: () => void;
   onNavigatePublicVerification?: () => void;
+  onNavigateServices?: () => void;
 }
 
 const ROLE_LABEL: Record<AuthRole, string> = {
@@ -39,6 +44,9 @@ export const Header: React.FC<HeaderProps> = ({
   student,
   admin,
   notifications = [],
+  unreadCount,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
   onOpenSearch,
   onOpenAssistant,
   onOpenProfile,
@@ -48,176 +56,188 @@ export const Header: React.FC<HeaderProps> = ({
   onRequestClick,
   onNavigateHome,
   onNavigatePublicVerification,
+  onNavigateServices,
 }) => {
+  const isLoggedIn = !!role;
+
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 gap-3">
-          {/* Left: Mobile Menu Toggle + Logo */}
-          <div className="flex items-center gap-3">
-            {role && onToggleSidebar && (
-              <button
-                onClick={onToggleSidebar}
-                className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-none"
-                aria-label="Toggle Navigation"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-            )}
-            <div
-              className="cursor-pointer"
-              onClick={() => {
-                if (onNavigateHome) onNavigateHome();
-                else window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+    <header className="sticky top-0 z-40 h-16 bg-white border-b border-[#E5EAF1] shadow-[0_1px_2px_rgba(30,58,95,0.03)] no-print">
+      <div className="h-full px-3 sm:px-6 flex items-center justify-between gap-3">
+        {/* Left: Mobile Sidebar Toggle + Logo */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          {isLoggedIn && onToggleSidebar && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              className="lg:hidden p-2 rounded-lg text-[#64748B] hover:text-[#1E3A5F] hover:bg-[#F5F7FB] transition-colors"
+              aria-label="Toggle Navigation Sidebar"
             >
-              <NSRITLogo size="sm" showSubtitle={false} />
-            </div>
-            {/* Desktop Institution Subtext */}
-            <div className="hidden xl:flex flex-col border-l border-slate-200 pl-3">
-              <span className="text-[11px] font-bold text-slate-800 tracking-tight">
+              <Menu className="w-5 h-5" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (onNavigateHome) onNavigateHome();
+              else window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="flex items-center text-left focus:outline-none shrink-0"
+          >
+            <NSRITLogo size="sm" showSubtitle={!isLoggedIn} />
+          </button>
+
+          {!isLoggedIn && (
+            <div className="hidden xl:flex flex-col border-l border-[#E5EAF1] pl-3 ml-1 min-w-0">
+              <span className="text-[11px] font-semibold text-[#1E3A5F] truncate">
                 Nadimpalli Satyanarayana Raju Institute of Technology
               </span>
-              <span className="text-[10px] text-slate-500 font-medium">
-                Autonomous • Affiliated to JNTU-GV • Accredited by NAAC with 'A' Grade
+              <span className="text-[10px] text-[#64748B] truncate">
+                Autonomous • Affiliated to JNTU-GV • NAAC Accredited
               </span>
             </div>
-          </div>
+          )}
+        </div>
 
-          {/* Middle: Quick Search trigger bar */}
-          <div className="flex-1 max-w-md mx-2 hidden md:block">
+        {/* Middle: Search Bar */}
+        <div className="flex-1 max-w-md mx-2 hidden md:block">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg bg-[#F5F7FB] hover:bg-[#EEF2F8] border border-[#E5EAF1] text-[#64748B] text-xs transition-colors"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+              <span className="truncate">Search services, applications, certificates...</span>
+            </span>
+            <kbd className="px-1.5 py-0.5 rounded bg-white text-[10px] text-[#64748B] font-mono border border-[#E5EAF1] shrink-0">
+              Ctrl K
+            </kbd>
+          </button>
+        </div>
+
+        {/* Right Actions */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            className="md:hidden p-2 rounded-lg text-[#64748B] hover:text-[#1E3A5F] hover:bg-[#F5F7FB]"
+            aria-label="Search"
+            title="Search"
+          >
+            <Search className="w-[18px] h-[18px]" />
+          </button>
+
+          {!isLoggedIn && onNavigateServices && (
             <button
-              onClick={onOpenSearch}
-              className="w-full flex items-center justify-between px-3.5 py-1.5 rounded-xl bg-slate-100/90 hover:bg-slate-100 border border-slate-200/80 text-slate-500 text-xs transition-colors group"
+              type="button"
+              onClick={onNavigateServices}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#1F2937] hover:text-[#1E3A5F] hover:bg-[#F5F7FB] transition-colors"
             >
-              <span className="flex items-center gap-2">
-                <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600" />
-                <span className="text-slate-500 font-normal">
-                  Search examination services, requests, rules...
-                </span>
-              </span>
-              <kbd className="px-1.5 py-0.5 rounded bg-white text-[10px] text-slate-400 font-mono border border-slate-200 shadow-2xs">
-                ⌘K
-              </kbd>
+              <BookOpen className="w-3.5 h-3.5 text-[#64748B]" />
+              <span>Services</span>
             </button>
-          </div>
+          )}
 
-          {/* Right Action Icons */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
-            {/* Search icon for small mobile */}
+          {onNavigatePublicVerification && (
             <button
-              onClick={onOpenSearch}
-              className="md:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-              title="Search"
+              type="button"
+              onClick={onNavigatePublicVerification}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#1F2937] hover:text-[#1E3A5F] hover:bg-[#F5F7FB] border border-[#E5EAF1] transition-colors"
+              title="Verify NSRIT Issued Certificate"
             >
-              <Search className="w-5 h-5" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#16845B]" />
+              <span>Verify Certificate</span>
             </button>
+          )}
 
-            {/* Public Certificate Verification Link */}
-            {onNavigatePublicVerification && (
+          <button
+            type="button"
+            onClick={onOpenAssistant}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1E3A5F] hover:bg-[#152B47] text-white transition-colors"
+            title="Open AI Examination Assistant"
+          >
+            <Bot className="w-3.5 h-3.5 text-[#F6C453]" />
+            <span className="hidden sm:inline">EMS Assistant</span>
+            <span className="sm:hidden">AI</span>
+          </button>
+
+          {role === 'student' && student && (
+            <>
+              <NotificationsDropdown
+                notifications={notifications}
+                unreadCount={unreadCount}
+                studentId={student.id}
+                onMarkRead={onMarkNotificationRead}
+                onMarkAllRead={onMarkAllNotificationsRead}
+                onRequestClick={onRequestClick}
+              />
               <button
-                onClick={onNavigatePublicVerification}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:text-blue-700 hover:bg-blue-50/70 border border-slate-200/70 transition-all"
-                title="Verify NSRIT Issued Certificate"
+                type="button"
+                onClick={onOpenProfile}
+                className="flex items-center gap-2 pl-1.5 pr-2 sm:pr-3 py-1 rounded-lg hover:bg-[#F5F7FB] border border-[#E5EAF1] transition-colors"
+                title="View Student Profile"
               >
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Verify Certificate</span>
+                <div className="w-7 h-7 rounded-md bg-[#3156A5] text-white font-semibold text-xs flex items-center justify-center shrink-0">
+                  {student.name.charAt(0)}
+                </div>
+                <div className="hidden md:flex flex-col text-left leading-tight">
+                  <span className="text-xs font-semibold text-[#1F2937] max-w-[130px] truncate">
+                    {student.name}
+                  </span>
+                  <span className="text-[10px] text-[#64748B] font-mono">
+                    {ROLE_LABEL.student} • {student.rollNumber}
+                  </span>
+                </div>
               </button>
-            )}
+            </>
+          )}
 
-            {/* AI Assistant Button */}
-            <button
-              onClick={onOpenAssistant}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-xs hover:shadow-md hover:from-blue-700 hover:to-indigo-700 transition-all active:scale-95"
-              title="Open AI Examination Assistant"
-            >
-              <Bot className="w-4 h-4 text-amber-300" />
-              <span className="hidden sm:inline">EMS Assistant</span>
-              <span className="sm:hidden">AI</span>
-            </button>
-
-            {/* Role specific elements */}
-            {role === 'student' && student && (
-              <>
-                <NotificationsDropdown
-                  notifications={notifications}
-                  studentId={student.id}
-                  onRequestClick={onRequestClick}
-                />
-
-                {/* Profile Pill */}
-                <button
-                  onClick={onOpenProfile}
-                  className="flex items-center gap-2 p-1.5 sm:pr-3 rounded-xl hover:bg-slate-100 transition-colors border border-slate-200/60"
-                  title="View Student Profile"
-                >
-                  <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center border border-indigo-200">
-                    {student.name.charAt(0)}
-                  </div>
-                  <div className="hidden md:flex flex-col text-left">
-                    <span className="text-xs font-bold text-slate-800 leading-tight">
-                      {student.name}
-                    </span>
-                    <span className="text-[10px] text-indigo-600 font-mono leading-none">
-                      {ROLE_LABEL.student} • {student.rollNumber}
-                    </span>
-                  </div>
-                </button>
-              </>
-            )}
-
-            {(role === 'staff' || role === 'coe') && admin && (
-              <div className="flex items-center gap-2">
-                <div className="hidden sm:flex flex-col text-right">
-                  <span className="text-xs font-bold text-slate-900 leading-tight">
-                    {admin.name}
-                  </span>
-                  <span
-                    className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border ${
-                      role === 'coe'
-                        ? 'text-amber-800 bg-amber-50 border-amber-200'
-                        : 'text-teal-800 bg-teal-50 border-teal-200'
-                    }`}
-                  >
-                    {ROLE_LABEL[role]}
-                  </span>
-                </div>
-                <div
-                  className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center shadow-xs ${
-                    role === 'coe'
-                      ? 'bg-slate-900 text-amber-400 border border-amber-400/50'
-                      : 'bg-teal-600 text-white'
-                  }`}
-                >
-                  {role === 'coe' ? 'COE' : 'STF'}
-                </div>
+          {(role === 'staff' || role === 'coe') && admin && (
+            <div className="flex items-center gap-2 pl-2 pr-2 sm:pr-3 py-1 rounded-lg bg-[#F5F7FB] border border-[#E5EAF1]">
+              <div
+                className={`w-7 h-7 rounded-md font-bold text-[10px] flex items-center justify-center shrink-0 ${
+                  role === 'coe'
+                    ? 'bg-[#1E3A5F] text-[#F6C453]'
+                    : 'bg-[#3156A5] text-white'
+                }`}
+              >
+                {role === 'coe' ? 'COE' : 'STF'}
               </div>
-            )}
+              <div className="hidden md:flex flex-col text-left leading-tight">
+                <span className="text-xs font-semibold text-[#1F2937] max-w-[150px] truncate">
+                  {admin.name}
+                </span>
+                <span className="text-[10px] font-medium text-[#3156A5]">
+                  {ROLE_LABEL[role]}
+                </span>
+              </div>
+            </div>
+          )}
 
-            {/* If not logged in */}
-            {!role && onOpenLoginModal && (
-              <button
-                onClick={onOpenLoginModal}
-                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-700 hover:bg-indigo-800 text-white shadow-xs transition-all"
-              >
-                <User className="w-3.5 h-3.5" />
-                <span>Portal Sign In</span>
-              </button>
-            )}
+          {!isLoggedIn && onOpenLoginModal && (
+            <button
+              type="button"
+              onClick={onOpenLoginModal}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#3156A5] hover:bg-[#27468A] text-white transition-colors"
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>Portal Sign In</span>
+            </button>
+          )}
 
-            {/* Sign Out */}
-            {role && (
-              <button
-                onClick={onLogout}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200/70 transition-colors"
-                title="Sign Out"
-                aria-label="Sign out"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Sign out</span>
-              </button>
-            )}
-          </div>
+          {isLoggedIn && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#64748B] hover:text-[#DC5454] hover:bg-[#DC5454]/8 border border-[#E5EAF1] transition-colors"
+              title="Sign Out"
+              aria-label="Sign out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sign out</span>
+            </button>
+          )}
         </div>
       </div>
     </header>

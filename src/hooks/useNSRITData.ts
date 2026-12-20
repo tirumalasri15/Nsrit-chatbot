@@ -9,6 +9,7 @@ import {
 import {
   StudentProfile,
   AdminProfile,
+  StaffProfile,
   ServiceRequest,
   NotificationItem,
   AuditLogItem,
@@ -18,6 +19,7 @@ import {
 
 export function useNSRITData() {
   const [students, setStudents] = useState<StudentProfile[]>([]);
+  const [staff, setStaff] = useState<StaffProfile | null>(null);
   const [admin, setAdmin] = useState<AdminProfile | null>(null);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -25,12 +27,13 @@ export function useNSRITData() {
   const [certificates, setCertificates] = useState<VerifiedCertificate[]>([]);
   const [notices, setNotices] = useState<NoticeItem[]>([]);
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(false);
-  const [session, setSessionState] = useState<{ role: 'student' | 'admin' | null; studentId?: string }>({
+  const [session, setSessionState] = useState<{ role: 'student' | 'staff' | 'admin' | null; studentId?: string }>({
     role: null,
   });
 
   const refresh = useCallback(() => {
     setStudents(DataStore.getStudents());
+    setStaff(DataStore.getStaff());
     setAdmin(DataStore.getAdmin());
     setRequests(DataStore.getAllRequests());
     setAuditLogs(DataStore.getAuditLogs());
@@ -86,10 +89,14 @@ export function useNSRITData() {
     ? students.find((s) => s.id === session.studentId) || null
     : null;
 
+  const currentStaff = session.role === 'staff' ? staff : null;
+
   const currentAdmin = session.role === 'admin' ? admin : null;
 
   const currentUser = session.role === 'student' && currentStudent
     ? { role: 'student' as const, ...currentStudent }
+    : session.role === 'staff' && staff
+    ? { role: 'staff' as const, ...staff }
     : session.role === 'admin' && admin
     ? { role: 'admin' as const, ...admin }
     : null;
@@ -102,6 +109,8 @@ export function useNSRITData() {
 
   return {
     students,
+    staff,
+    currentStaff,
     admin,
     currentAdmin,
     currentUser,
@@ -125,6 +134,11 @@ export function useNSRITData() {
         return true;
       }
       return false;
+    },
+    loginAsStaff: () => {
+      DataStore.setSession('staff');
+      refresh();
+      return true;
     },
     loginAsAdmin: (adminId?: string) => {
       DataStore.setSession('admin');

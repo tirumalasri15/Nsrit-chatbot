@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BrowserRouter,
   Navigate,
@@ -9,6 +9,7 @@ import {
 } from 'react-router-dom';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { useNSRITData } from './hooks/useNSRITData';
+import { DataStore } from './services/store';
 import { AuthProvider, useAuth, type AuthRole } from './context/AuthContext';
 import { Header } from './components/common/Header';
 import { LandingPage } from './components/landing/LandingPage';
@@ -17,9 +18,13 @@ import { StudentDashboard } from './components/student/StudentDashboard';
 import { MyRequestsView } from './components/student/MyRequestsView';
 import { CertificatesView } from './components/student/CertificatesView';
 import { StudentProfileView } from './components/student/StudentProfileView';
+import { StudentAnnouncementsView } from './components/student/StudentAnnouncementsView';
+import { StudentNotificationsView } from './components/student/StudentNotificationsView';
 import { ApplyServiceModal } from './components/student/ApplyServiceModal';
 import { RequestDetailModal } from './components/student/RequestDetailModal';
 import { CertificatePreviewModal } from './components/student/CertificatePreviewModal';
+import { StaffSidebar } from './components/staff/StaffSidebar';
+import { StaffDashboard } from './components/staff/StaffDashboard';
 import { AdminSidebar } from './components/admin/AdminSidebar';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { PublicVerificationView } from './components/verification/PublicVerificationView';
@@ -30,7 +35,13 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { ForbiddenPage, NotFoundPage } from './components/auth/StatusPages';
 import { ChatbotDrawer } from './components/ai/ChatbotDrawer';
 import { GlobalSearchModal } from './components/common/GlobalSearchModal';
-import type { AdminProfile, ServiceRequest, StudentProfile, VerifiedCertificate } from './types';
+import type {
+  AdminProfile,
+  ServiceRequest,
+  StaffProfile,
+  StudentProfile,
+  VerifiedCertificate,
+} from './types';
 
 function VerifyRouteView({
   onOpenCertificatePreview,
@@ -56,15 +67,17 @@ function AppShell() {
   const {
     students,
     requests,
-    notifications,
     certificates,
     notices,
     auditLogs,
+    markNotificationRead,
+    markAllNotificationsRead,
     getRequestById,
     getCertificateByNumber,
   } = useNSRITData();
 
   const [studentTab, setStudentTab] = useState<string>('dashboard');
+  const [staffTab, setStaffTab] = useState<string>('dashboard');
   const [adminTab, setAdminTab] = useState<string>('overview');
   const [selectedGuideServiceId, setSelectedGuideServiceId] = useState<string | undefined>();
 
@@ -80,6 +93,18 @@ function AppShell() {
   const [certModalMode, setCertModalMode] = useState<'certificate' | 'receipt'>('certificate');
 
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  // Global keyboard shortcut: Cmd/Ctrl + K for Search
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsGlobalSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Derive StudentProfile for Student Portal & Chatbot from authenticated profile + existing store data
   const activeStudent: StudentProfile | null = useMemo(() => {
@@ -110,16 +135,30 @@ function AppShell() {
     };
   }, [profile, students]);
 
-  // Derive AdminProfile for Staff / CoE portals
-  const activeOfficer: AdminProfile | null = useMemo(() => {
-    if (!profile || (profile.role !== 'staff' && profile.role !== 'coe')) return null;
+  // Derive StaffProfile for Staff Verification Portal
+  const activeStaff: StaffProfile | null = useMemo(() => {
+    if (!profile || profile.role !== 'staff') return null;
     return {
       id: profile.id,
-      name: profile.full_name || 'Examination Officer',
+      name: profile.full_name || 'Examination Staff',
       email: profile.email || '',
       employeeId: profile.id.slice(0, 8).toUpperCase(),
-      designation:
-        profile.role === 'coe' ? 'Controller of Examinations' : 'Examination Administrator',
+      designation: 'Examination Verifying Officer',
+      department: 'Examination Cell',
+      role: 'staff',
+      phone: profile.phone || '',
+    };
+  }, [profile]);
+
+  // Derive AdminProfile for CoE Portal
+  const activeAdmin: AdminProfile | null = useMemo(() => {
+    if (!profile || profile.role !== 'coe') return null;
+    return {
+      id: profile.id,
+      name: profile.full_name || 'Controller of Examinations',
+      email: profile.email || '',
+      employeeId: profile.id.slice(0, 8).toUpperCase(),
+      designation: 'Controller of Examinations',
       department: 'Examination Cell',
       role: 'admin',
       phone: profile.phone || '',
@@ -135,9 +174,41 @@ function AppShell() {
     );
   }, [activeStudent, requests]);
 
+  const studentNotifications = useMemo(() => {
+    if (!activeStudent) return [];
+    return DataStore.getNotifications(activeStudent.id);
+  }, [activeStudent, requests, auditLogs]);
+
   const unreadNotificationsCount = useMemo(
-    () => notifications.filter((n) => !n.isRead).length,
-    [notifications]
+    () => studentNotifications.filter((n) => !n.isRead).length,
+    [studentNotifications]
+  );
+
+  const verificationQueueCount = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          r.status === 'Submitted' ||
+          r.status === 'Under Verification' ||
+          r.status === 'Documents Required'
+      ).length,
+    [requests]
+  );
+
+  const pendingApprovalsCount = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          r.status === 'Submitted' ||
+          r.status === 'Under Verification' ||
+          r.status === 'Approved'
+      ).length,
+    [requests]
+  );
+
+  const dispatchReadyCount = useMemo(
+    () => requests.filter((r) => r.status === 'Ready').length,
+    [requests]
   );
 
   const handleLogout = async () => {
@@ -212,25 +283,25 @@ function AppShell() {
       coe: 'Controller of Examinations (CoE) Portal',
     };
     const pillClass: Record<AuthRole, string> = {
-      student: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-      staff: 'bg-teal-100 text-teal-800 border-teal-200',
-      coe: 'bg-amber-100 text-amber-900 border-amber-300',
+      student: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+      staff: 'bg-teal-50 text-teal-800 border-teal-200',
+      coe: 'bg-amber-50 text-amber-900 border-amber-300',
     };
     return (
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white border border-slate-200 px-4 py-3 shadow-2xs">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white border border-[#E5EAF1] px-4 py-2.5 shadow-[0_1px_2px_rgba(30,58,95,0.03)]">
         <div className="flex items-center gap-2.5">
-          <ShieldCheck className="w-4 h-4 text-slate-600" />
-          <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${pillClass[role]}`}>
+          <ShieldCheck className="w-4 h-4 text-[#1E3A5F]" />
+          <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${pillClass[role]}`}>
             Role: {labelMap[role]}
           </span>
           {profile?.email && (
-            <span className="text-xs text-slate-500 hidden sm:inline">{profile.email}</span>
+            <span className="text-xs text-[#64748B] hidden sm:inline">{profile.email}</span>
           )}
         </div>
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-bold border border-slate-200 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5F7FB] hover:bg-[#DC5454]/10 hover:text-[#DC5454] text-[#1F2937] text-xs font-semibold border border-[#E5EAF1] transition-colors"
         >
           <LogOut className="w-3.5 h-3.5" />
           <span>Sign out</span>
@@ -240,12 +311,15 @@ function AppShell() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
+    <div className="min-h-screen bg-[#F5F7FB] text-[#1F2937] flex flex-col font-sans selection:bg-[#3156A5] selection:text-white">
       <Header
         role={profile?.role || null}
         student={activeStudent}
-        admin={activeOfficer}
-        notifications={notifications}
+        admin={activeStaff || activeAdmin}
+        notifications={studentNotifications}
+        unreadCount={unreadNotificationsCount}
+        onMarkNotificationRead={markNotificationRead}
+        onMarkAllNotificationsRead={() => activeStudent && markAllNotificationsRead(activeStudent.id)}
         onOpenSearch={() => setIsGlobalSearchOpen(true)}
         onOpenAssistant={() => setIsAssistantOpen(true)}
         onOpenProfile={() => {
@@ -258,6 +332,7 @@ function AppShell() {
         onRequestClick={handleRequestClick}
         onNavigateHome={() => navigate('/')}
         onNavigatePublicVerification={() => handleNavigateVerify()}
+        onNavigateServices={() => handleNavigateGuide()}
       />
 
       <div className="flex-1 flex flex-col">
@@ -288,7 +363,7 @@ function AppShell() {
           <Route
             path="/guide"
             element={
-              <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
+              <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
                 <ServiceGuideView
                   initialSelectedServiceId={selectedGuideServiceId}
                   onApplyService={handleOpenApplyModal}
@@ -308,7 +383,7 @@ function AppShell() {
             element={
               <ProtectedRoute allowedRole="student">
                 {activeStudent ? (
-                  <div className="flex-1 flex">
+                  <div className="flex-1 flex min-w-0">
                     <StudentSidebar
                       currentTab={studentTab}
                       onSelectTab={handleStudentTabSelect}
@@ -319,43 +394,71 @@ function AppShell() {
                       onCloseMobile={() => setIsMobileSidebarOpen(false)}
                     />
 
-                    <main className="flex-1 lg:ml-64 p-4 sm:p-6 lg:p-8 max-w-7xl">
-                      {renderRoleBanner('student')}
+                    <main className="flex-1 min-w-0 lg:ml-64 px-4 sm:px-6 lg:px-8 py-6">
+                      <div className="max-w-6xl mx-auto">
+                        {renderRoleBanner('student')}
 
-                      {studentTab === 'dashboard' && (
-                        <StudentDashboard
-                          student={activeStudent}
-                          requests={studentRequests}
-                          onApplyService={handleOpenApplyModal}
-                          onRequestClick={handleRequestClick}
-                          onNavigateTab={handleStudentTabSelect}
-                        />
-                      )}
+                        {studentTab === 'dashboard' && (
+                          <StudentDashboard
+                            student={activeStudent}
+                            requests={studentRequests}
+                            notices={notices}
+                            onApplyService={handleOpenApplyModal}
+                            onRequestClick={handleRequestClick}
+                            onNavigateTab={handleStudentTabSelect}
+                          />
+                        )}
 
-                      {(studentTab === 'requests' || studentTab === 'track') && (
-                        <MyRequestsView
-                          requests={studentRequests}
-                          onRequestClick={handleRequestClick}
-                          onApplyService={() => handleOpenApplyModal()}
-                          onOpenCertificatePreview={handleOpenCertificatePreview}
-                          onOpenReceiptPreview={handleOpenReceiptPreview}
-                        />
-                      )}
+                        {(studentTab === 'requests' || studentTab === 'track') && (
+                          <MyRequestsView
+                            requests={studentRequests}
+                            onRequestClick={handleRequestClick}
+                            onApplyService={() => handleOpenApplyModal()}
+                            onOpenCertificatePreview={handleOpenCertificatePreview}
+                            onOpenReceiptPreview={handleOpenReceiptPreview}
+                          />
+                        )}
 
-                      {studentTab === 'certificates' && (
-                        <CertificatesView
-                          certificates={certificates.filter(
-                            (c) => c.rollNumber.toUpperCase() === activeStudent.rollNumber.toUpperCase()
-                          )}
-                          onOpenCertificatePreview={handleOpenCertificatePreview}
-                          onNavigateVerify={handleNavigateVerify}
-                          onApplyService={() => handleOpenApplyModal('pc')}
-                        />
-                      )}
+                        {studentTab === 'certificates' && (
+                          <CertificatesView
+                            certificates={certificates.filter(
+                              (c) =>
+                                c.rollNumber.toUpperCase() === activeStudent.rollNumber.toUpperCase()
+                            )}
+                            onOpenCertificatePreview={handleOpenCertificatePreview}
+                            onNavigateVerify={handleNavigateVerify}
+                            onApplyService={() => handleOpenApplyModal('pc')}
+                          />
+                        )}
 
-                      {studentTab === 'profile' && (
-                        <StudentProfileView student={activeStudent} />
-                      )}
+                        {studentTab === 'announcements' && (
+                          <StudentAnnouncementsView
+                            notices={notices}
+                            onOpenAssistant={() => setIsAssistantOpen(true)}
+                          />
+                        )}
+
+                        {studentTab === 'helpdesk' && (
+                          <ServiceGuideView
+                            initialSelectedServiceId={selectedGuideServiceId}
+                            onApplyService={handleOpenApplyModal}
+                            onOpenAssistant={() => setIsAssistantOpen(true)}
+                          />
+                        )}
+
+                        {studentTab === 'notifications' && (
+                          <StudentNotificationsView
+                            notifications={studentNotifications}
+                            onMarkRead={markNotificationRead}
+                            onMarkAllRead={() => markAllNotificationsRead(activeStudent.id)}
+                            onRequestClick={handleRequestClick}
+                          />
+                        )}
+
+                        {studentTab === 'profile' && (
+                          <StudentProfileView student={activeStudent} />
+                        )}
+                      </div>
                     </main>
                   </div>
                 ) : (
@@ -369,34 +472,33 @@ function AppShell() {
             path="/staff/*"
             element={
               <ProtectedRoute allowedRole="staff">
-                {activeOfficer ? (
-                  <div className="flex-1 flex">
-                    <AdminSidebar
-                      currentTab={adminTab}
-                      onSelectTab={setAdminTab}
-                      admin={activeOfficer}
-                      pendingCount={
-                        requests.filter(
-                          (r) => r.status === 'Submitted' || r.status === 'Under Verification'
-                        ).length
-                      }
+                {activeStaff ? (
+                  <div className="flex-1 flex min-w-0">
+                    <StaffSidebar
+                      currentTab={staffTab}
+                      onSelectTab={setStaffTab}
+                      staff={activeStaff}
+                      verificationCount={verificationQueueCount}
+                      notificationCount={0}
                       onLogout={handleLogout}
                       isOpenMobile={isMobileSidebarOpen}
                       onCloseMobile={() => setIsMobileSidebarOpen(false)}
                     />
-                    <main className="flex-1 lg:ml-64 p-4 sm:p-6 lg:p-8 max-w-7xl">
-                      {renderRoleBanner('staff')}
-                      <AdminDashboard
-                        admin={activeOfficer}
-                        requests={requests}
-                        certificates={certificates}
-                        auditLogs={auditLogs}
-                        students={students}
-                        notices={notices}
-                        currentTab={adminTab}
-                        onSelectTab={setAdminTab}
-                        onOpenCertificatePreview={handleOpenCertificatePreview}
-                      />
+                    <main className="flex-1 min-w-0 lg:ml-64 px-4 sm:px-6 lg:px-8 py-6">
+                      <div className="max-w-6xl mx-auto">
+                        {renderRoleBanner('staff')}
+                        <StaffDashboard
+                          staff={activeStaff}
+                          requests={requests}
+                          certificates={certificates}
+                          students={students}
+                          auditLogs={auditLogs}
+                          currentTab={staffTab}
+                          onSelectTab={setStaffTab}
+                          onOpenCertificatePreview={handleOpenCertificatePreview}
+                          onRequestClick={handleRequestClick}
+                        />
+                      </div>
                     </main>
                   </div>
                 ) : (
@@ -410,34 +512,34 @@ function AppShell() {
             path="/coe/*"
             element={
               <ProtectedRoute allowedRole="coe">
-                {activeOfficer ? (
-                  <div className="flex-1 flex">
+                {activeAdmin ? (
+                  <div className="flex-1 flex min-w-0">
                     <AdminSidebar
                       currentTab={adminTab}
                       onSelectTab={setAdminTab}
-                      admin={activeOfficer}
-                      pendingCount={
-                        requests.filter(
-                          (r) => r.status === 'Submitted' || r.status === 'Under Verification'
-                        ).length
-                      }
+                      admin={activeAdmin}
+                      pendingCount={pendingApprovalsCount}
+                      dispatchCount={dispatchReadyCount}
                       onLogout={handleLogout}
                       isOpenMobile={isMobileSidebarOpen}
                       onCloseMobile={() => setIsMobileSidebarOpen(false)}
                     />
-                    <main className="flex-1 lg:ml-64 p-4 sm:p-6 lg:p-8 max-w-7xl">
-                      {renderRoleBanner('coe')}
-                      <AdminDashboard
-                        admin={activeOfficer}
-                        requests={requests}
-                        certificates={certificates}
-                        auditLogs={auditLogs}
-                        students={students}
-                        notices={notices}
-                        currentTab={adminTab}
-                        onSelectTab={setAdminTab}
-                        onOpenCertificatePreview={handleOpenCertificatePreview}
-                      />
+                    <main className="flex-1 min-w-0 lg:ml-64 px-4 sm:px-6 lg:px-8 py-6">
+                      <div className="max-w-6xl mx-auto">
+                        {renderRoleBanner('coe')}
+                        <AdminDashboard
+                          admin={activeAdmin}
+                          requests={requests}
+                          certificates={certificates}
+                          auditLogs={auditLogs}
+                          students={students}
+                          notices={notices}
+                          currentTab={adminTab}
+                          onSelectTab={setAdminTab}
+                          onOpenCertificatePreview={handleOpenCertificatePreview}
+                          onOpenAssistant={() => setIsAssistantOpen(true)}
+                        />
+                      </div>
                     </main>
                   </div>
                 ) : (

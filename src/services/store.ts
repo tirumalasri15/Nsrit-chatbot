@@ -4,6 +4,7 @@
 import {
   StudentProfile,
   AdminProfile,
+  StaffProfile,
   ServiceRequest,
   NotificationItem,
   AuditLogItem,
@@ -25,6 +26,7 @@ const STORAGE_KEYS = {
   CURRENT_USER: 'nsrit_ems_current_user',
   CURRENT_ROLE: 'nsrit_ems_current_role',
   STUDENTS: 'nsrit_ems_students',
+  STAFF: 'nsrit_ems_staff',
   ADMINS: 'nsrit_ems_admins',
   REQUESTS: 'nsrit_ems_requests',
   NOTIFICATIONS: 'nsrit_ems_notifications',
@@ -239,6 +241,18 @@ export const INITIAL_STUDENTS: StudentProfile[] = [
   },
   ...UPLOADED_STUDENTS,
 ];
+
+// Initial Demo Staff (matches Verifying Officer referenced in request timeline)
+export const INITIAL_STAFF: StaffProfile = {
+  id: 'stf_01',
+  name: 'M. Lakshmi',
+  email: 'staff@nsrit.edu.in',
+  employeeId: 'NSRIT-STF-0208',
+  designation: 'Verifying Officer',
+  department: 'Examination Cell',
+  role: 'staff',
+  phone: 'Not Recorded',
+};
 
 // Initial Demo Admin
 export const INITIAL_ADMIN: AdminProfile = {
@@ -1184,6 +1198,10 @@ export class DataStore {
     return loadFromStorage(STORAGE_KEYS.ADMINS, INITIAL_ADMIN);
   }
 
+  static getStaff(): StaffProfile {
+    return loadFromStorage(STORAGE_KEYS.STAFF, INITIAL_STAFF);
+  }
+
   static getAllRequests(): ServiceRequest[] {
     return loadFromStorage(STORAGE_KEYS.REQUESTS, INITIAL_REQUESTS);
   }
@@ -1381,9 +1399,13 @@ export class DataStore {
       current.documents[docIdx].status = isVerified ? 'verified' : 'rejected';
       if (rejectionReason) {
         current.documents[docIdx].rejectionReason = rejectionReason;
+      } else if (isVerified) {
+        delete current.documents[docIdx].rejectionReason;
       }
+      current.updatedAt = new Date().toISOString();
       requests[idx] = current;
       saveToStorage(STORAGE_KEYS.REQUESTS, requests);
+      saveRequestToFirestore(current);
       return true;
     }
     return false;
@@ -1464,12 +1486,15 @@ export class DataStore {
   }
 
   // Session & Authentication
-  static getCurrentSession(): { role: 'student' | 'admin' | null; studentId?: string } {
+  static getCurrentSession(): { role: 'student' | 'staff' | 'admin' | null; studentId?: string } {
     try {
       const rawRole = localStorage.getItem(STORAGE_KEYS.CURRENT_ROLE);
       const rawUser = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
       if (rawRole === 'student' && rawUser) {
         return { role: 'student', studentId: rawUser };
+      }
+      if (rawRole === 'staff') {
+        return { role: 'staff' };
       }
       if (rawRole === 'admin') {
         return { role: 'admin' };
@@ -1480,7 +1505,7 @@ export class DataStore {
     return { role: null };
   }
 
-  static setSession(role: 'student' | 'admin' | null, studentId?: string): void {
+  static setSession(role: 'student' | 'staff' | 'admin' | null, studentId?: string): void {
     if (!role) {
       localStorage.removeItem(STORAGE_KEYS.CURRENT_ROLE);
       localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
@@ -1497,6 +1522,7 @@ export class DataStore {
 
   static resetToDemoData(): void {
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(INITIAL_STUDENTS));
+    localStorage.setItem(STORAGE_KEYS.STAFF, JSON.stringify(INITIAL_STAFF));
     localStorage.setItem(STORAGE_KEYS.ADMINS, JSON.stringify(INITIAL_ADMIN));
     localStorage.setItem(STORAGE_KEYS.REQUESTS, JSON.stringify(INITIAL_REQUESTS));
     localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));

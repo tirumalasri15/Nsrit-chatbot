@@ -154,27 +154,29 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-6 animate-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1E3A5F]/45 backdrop-blur-[2px] overflow-y-auto">
+      <div className="relative w-full max-w-3xl bg-white rounded-xl shadow-2xl border border-[#E5EAF1] overflow-hidden my-6">
         {/* Modal Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-blue-900 via-blue-950 to-indigo-950 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#1E3A5F] text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600/30 border border-blue-400/30 flex items-center justify-center text-amber-400">
+            <div className="w-9 h-9 rounded-lg bg-white/12 border border-white/20 flex items-center justify-center text-[#F6C453]">
               <GraduationCap className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold font-display tracking-tight">
+              <h2 className="text-base font-semibold tracking-tight">
                 Apply for Examination Service
               </h2>
-              <p className="text-xs text-blue-200/80">
+              <p className="text-[11px] text-white/75">
                 Autonomous Academic Credential & Document Workflow
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-blue-200 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition-colors"
+            aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
@@ -182,7 +184,7 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
 
         {/* Step Progression Bar (1 to 4) */}
         {step < 5 && (
-          <div className="bg-slate-50 border-b border-slate-200 px-6 py-3">
+          <div className="bg-[#F5F7FB] border-b border-[#E5EAF1] px-6 py-3">
             <div className="flex items-center justify-between max-w-xl mx-auto text-xs">
               {[
                 { num: 1, label: 'Student Info' },
@@ -194,17 +196,17 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
                   <div
                     className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs transition-colors ${
                       step === s.num
-                        ? 'bg-blue-600 text-white shadow-xs'
+                        ? 'bg-[#3156A5] text-white'
                         : step > s.num
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-200 text-slate-500'
+                        ? 'bg-[#16845B] text-white'
+                        : 'bg-[#E5EAF1] text-[#64748B]'
                     }`}
                   >
                     {step > s.num ? <Check className="w-3.5 h-3.5" /> : s.num}
                   </div>
                   <span
-                    className={`hidden sm:inline font-semibold ${
-                      step === s.num ? 'text-blue-900' : 'text-slate-500'
+                    className={`hidden sm:inline font-medium ${
+                      step === s.num ? 'text-[#1E3A5F] font-semibold' : 'text-[#64748B]'
                     }`}
                   >
                     {s.label}
@@ -709,11 +711,12 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
 
         {/* Modal Actions Footer */}
         {step < 5 && (
-          <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+          <div className="px-6 py-3.5 bg-[#F5F7FB] border-t border-[#E5EAF1] flex items-center justify-between">
             {step > 1 ? (
               <button
+                type="button"
                 onClick={() => setStep((prev) => (prev - 1) as any)}
-                className="px-4 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                className="px-4 py-2 rounded-lg bg-white border border-[#E5EAF1] text-[#1F2937] hover:bg-[#EEF2F8] text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Previous</span>
@@ -724,17 +727,19 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
 
             {step < 4 ? (
               <button
+                type="button"
                 onClick={() => setStep((prev) => (prev + 1) as any)}
-                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/20 transition-colors"
+                className="px-5 py-2 rounded-lg bg-[#3156A5] hover:bg-[#27468A] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
                 <span>Continue</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
               <button
+                type="button"
                 onClick={handleSubmitApplication}
                 disabled={!declarationChecked}
-                className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-colors"
+                className="px-6 py-2 rounded-lg bg-[#16845B] hover:bg-[#126B4A] disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
                 <Check className="w-4 h-4" />
                 <span>Submit & Pay ₹{calculateFee()}</span>

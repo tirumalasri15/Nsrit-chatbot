@@ -2,7 +2,7 @@
  * NSRIT Examination Management System (EMS) - TypeScript Definitions
  */
 
-export type UserRole = 'student' | 'admin';
+export type UserRole = 'student' | 'staff' | 'admin';
 
 export interface StudentProfile {
   id: string;
@@ -37,6 +37,18 @@ export interface AdminProfile {
   department: string;
   role: 'admin';
   phone: string;
+}
+
+export interface StaffProfile {
+  id: string;
+  name: string;
+  email: string;
+  employeeId: string;
+  designation: string;
+  department: string;
+  role: 'staff';
+  phone: string;
+  avatarUrl?: string;
 }
 
 export type ApplicationStatus =
