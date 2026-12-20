@@ -29,15 +29,16 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     {
       id: 'welcome-1',
       role: 'assistant',
-      text: `Hello ${
+      text: `Hi ${
         student ? student.name.split(' ')[0] : 'there'
-      }! I am the **NSRIT EMS Assistant**.\n\nI am connected to **${activeNotices.length} official circulars/notices** and **${activeStudents.length} student records**. Ask me about:\n- Exam notifications, fees, late fee deadlines & instructions\n- Any student's roll number, CGPA, branch, email, or phone\n- Branch summaries, toppers, and certificate services`,
+      }! I am the **NSRIT EMS Assistant** (${activeNotices.length} circulars • ${activeStudents.length} students).\n\nAsk me about:\n- Exam dates, fees & deadlines\n- Student roll no, CGPA & toppers\n- Certificate services & request status`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
 
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,14 +55,14 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   }, [isOpen, messages]);
 
   const quickPrompts = [
-    'Latest circulars & exam fees',
-    'Branch-wise student summary',
-    '5th Sem Regular AR23 fee',
-    '7th Sem Supplementary 2022',
+    'What are the latest circulars & exam fees?',
+    'Branch-wise student summary & toppers',
+    '5th Sem Regular AR23 last date & fee',
+    '7th Sem Supplementary 2022 batch details',
     'Students with CGPA above 9.0',
     studentRequests.length > 0
-      ? 'Status of my active request'
-      : 'Documents for 7th Sem Regular',
+      ? 'What is the status of my active request?'
+      : 'What documents are needed for 7th Sem Regular?',
   ];
 
   const handleSend = async (textToSend?: string) => {
@@ -78,7 +79,9 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
     setIsLoading(true);
+    setErrorMsg(null);
 
+    // Prepare student context for server
     const studentContext = student
       ? {
           name: student.name,
@@ -129,13 +132,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       setMessages((prev) => [...prev, botMsg]);
     } catch (err: any) {
       console.warn('Chat service call failed, providing fail-safe answer:', err);
-      const fallbackText = answerQueryDeterministically(
-        text,
-        activeNotices,
-        activeStudents,
-        student,
-        studentRequests
-      );
+      const fallbackText = getSmartFallbackResponse(text, student, studentRequests);
       const fallbackMsg: ChatMessage = {
         id: `bot-fallback-${Date.now()}`,
         role: 'assistant',
@@ -146,6 +143,20 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const getSmartFallbackResponse = (
+    userText: string,
+    studentProfile?: StudentProfile | null,
+    requests: ServiceRequest[] = []
+  ): string => {
+    return answerQueryDeterministically(
+      userText,
+      activeNotices,
+      activeStudents,
+      studentProfile,
+      requests
+    );
   };
 
   const handleClearChat = () => {
@@ -188,7 +199,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-white/70 truncate">
-                NSRIT Examination Cell Virtual Assistant
+                NSRIT Examination Cell Virtual Guide
               </p>
             </div>
           </div>
@@ -223,7 +234,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
               <span className="text-[#3156A5] font-mono">({student.rollNumber})</span>
             </div>
             <span className="text-[#64748B] shrink-0">
-              {studentRequests.length} request{studentRequests.length !== 1 ? 's' : ''}
+              {studentRequests.length} active request{studentRequests.length !== 1 ? 's' : ''}
             </span>
           </div>
         )}
@@ -242,7 +253,6 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                     <Bot className="w-4 h-4" />
                   </div>
                 )}
-
                 <div
                   className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     isBot
@@ -250,44 +260,68 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                       : 'bg-[#3156A5] text-white rounded-tr-sm'
                   }`}
                 >
-                  <div className="whitespace-pre-wrap">
-                    {msg.text.split('\n').map((line, idx) => {
-                      const isHeading = line.startsWith('### ');
-                      const cleanLine = isHeading ? line.slice(4) : line;
-                      const parts = cleanLine.split(/(\*\*.*?\*\*|`[^`]+`)/g);
-                      return (
-                        <p
-                          key={idx}
-                          className={`${idx > 0 ? 'mt-1.5' : ''} ${
-                            isHeading ? 'font-bold text-[#1E3A5F] text-[13px]' : ''
-                          }`}
-                        >
-                          {parts.map((part, pIdx) => {
-                            if (part.startsWith('**') && part.endsWith('**')) {
-                              return (
-                                <strong key={pIdx} className="font-semibold">
-                                  {part.slice(2, -2)}
-                                </strong>
-                              );
-                            }
-                            if (part.startsWith('`') && part.endsWith('`')) {
-                              return (
-                                <code
-                                  key={pIdx}
-                                  className={`px-1 py-0.5 rounded font-mono text-[11px] ${
-                                    isBot
-                                      ? 'bg-[#F5F7FB] text-[#3156A5] border border-[#E5EAF1]'
-                                      : 'bg-white/15 text-white'
-                                  }`}
-                                >
-                                  {part.slice(1, -1)}
-                                </code>
-                              );
-                            }
-                            return part;
-                          })}
-                        </p>
-                      );
+                  <div className="space-y-1 font-sans">
+                    {msg.text.split('\n').map((rawLine, idx) => {
+                      const line = rawLine.trim();
+                      if (!line) return <div key={idx} className="h-1" />;
+
+                      const headingMatch = line.match(/^#{1,3}\s+(.*)$/);
+                      const isHeading = Boolean(headingMatch);
+                      const bulletMatch = !isHeading ? line.match(/^[-*]\s+(.*)$/) : null;
+                      const isBullet = Boolean(bulletMatch);
+                      const cleanLine = headingMatch
+                        ? headingMatch[1]
+                        : bulletMatch
+                          ? bulletMatch[1]
+                          : line;
+
+                      const parts = cleanLine.split(/(\*\*.*?\*\*|\*[^*]+\*|`[^`]+`)/g);
+                      const renderedParts = parts.map((part, pIdx) => {
+                        if (part.startsWith('**') && part.endsWith('**')) {
+                          return (
+                            <strong key={pIdx} className={`font-semibold ${isBot ? 'text-[#1E3A5F]' : 'text-white'}`}>
+                              {part.slice(2, -2)}
+                            </strong>
+                          );
+                        }
+                        if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+                          return (
+                            <em key={pIdx} className={isBot ? 'text-[#64748B]' : 'text-white/80'}>
+                              {part.slice(1, -1)}
+                            </em>
+                          );
+                        }
+                        if (part.startsWith('`') && part.endsWith('`')) {
+                          return (
+                            <code
+                              key={pIdx}
+                              className={`px-1 py-0.5 rounded font-mono text-[11px] ${
+                                isBot ? 'bg-[#F5F7FB] text-[#3156A5] border border-[#E5EAF1]' : 'bg-white/15 text-white'
+                              }`}
+                            >
+                              {part.slice(1, -1)}
+                            </code>
+                          );
+                        }
+                        return part;
+                      });
+
+                      if (isHeading) {
+                        return (
+                          <p key={idx} className="font-bold text-[#1E3A5F] text-[12.5px] pt-1">
+                            {renderedParts}
+                          </p>
+                        );
+                      }
+                      if (isBullet) {
+                        return (
+                          <div key={idx} className="flex items-start gap-1.5 pl-0.5">
+                            <span className={`mt-[5px] w-1 h-1 rounded-full shrink-0 ${isBot ? 'bg-[#3156A5]' : 'bg-white/75'}`} />
+                            <span className="flex-1">{renderedParts}</span>
+                          </div>
+                        );
+                      }
+                      return <p key={idx}>{renderedParts}</p>;
                     })}
                   </div>
                   <div

@@ -1,5 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
+import { LogOut, ShieldCheck } from 'lucide-react';
 import { useNSRITData } from './hooks/useNSRITData';
+import { DataStore } from './services/store';
+import { AuthProvider, useAuth, type AuthRole } from './context/AuthContext';
 import { Header } from './components/common/Header';
 import { LandingPage } from './components/landing/LandingPage';
 import { StudentSidebar } from './components/student/StudentSidebar';
@@ -7,79 +18,86 @@ import { StudentDashboard } from './components/student/StudentDashboard';
 import { MyRequestsView } from './components/student/MyRequestsView';
 import { CertificatesView } from './components/student/CertificatesView';
 import { StudentProfileView } from './components/student/StudentProfileView';
-import { StudentNotificationsView } from './components/student/StudentNotificationsView';
 import { StudentAnnouncementsView } from './components/student/StudentAnnouncementsView';
+import { StudentNotificationsView } from './components/student/StudentNotificationsView';
 import { StudentApplyView } from './components/student/StudentApplyView';
 import { ApplyServiceModal } from './components/student/ApplyServiceModal';
 import { RequestDetailModal } from './components/student/RequestDetailModal';
 import { CertificatePreviewModal } from './components/student/CertificatePreviewModal';
-import { AdminSidebar } from './components/admin/AdminSidebar';
-import { AdminDashboard } from './components/admin/AdminDashboard';
 import { StaffSidebar } from './components/staff/StaffSidebar';
 import { StaffDashboard } from './components/staff/StaffDashboard';
+import { AdminSidebar } from './components/admin/AdminSidebar';
+import { AdminDashboard } from './components/admin/AdminDashboard';
 import { PublicVerificationView } from './components/verification/PublicVerificationView';
 import { ServiceGuideView } from './components/info/ServiceGuideView';
-import { LoginModal } from './components/auth/LoginModal';
+import { RoleLoginPage } from './components/auth/RoleLoginPage';
+import { RegisterPage } from './components/auth/RegisterPage';
+import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import { ForbiddenPage, NotFoundPage } from './components/auth/StatusPages';
 import { ChatbotDrawer } from './components/ai/ChatbotDrawer';
 import { GlobalSearchModal } from './components/common/GlobalSearchModal';
-import { ServiceRequest, VerifiedCertificate } from './types';
+import type {
+  AdminProfile,
+  ServiceRequest,
+  StaffProfile,
+  StudentProfile,
+  VerifiedCertificate,
+} from './types';
 
-export function App() {
+function VerifyRouteView({
+  onOpenCertificatePreview,
+  onBack,
+}: {
+  onOpenCertificatePreview: (certNumber: string) => void;
+  onBack: () => void;
+}) {
+  const [searchParams] = useSearchParams();
+  const certParam = searchParams.get('cert') || undefined;
+  return (
+    <PublicVerificationView
+      initialCertNumber={certParam}
+      onOpenCertificatePreview={onOpenCertificatePreview}
+      onBackToHome={onBack}
+    />
+  );
+}
+
+function AppShell() {
+  const navigate = useNavigate();
+  const { profile, signOut } = useAuth();
   const {
-    currentUser,
-    currentStudent,
-    currentStaff,
-    currentAdmin,
     students,
     requests,
-    studentRequests,
-    notifications,
-    unreadNotificationsCount,
     certificates,
     notices,
     auditLogs,
-    loginAsStudent,
-    loginAsStaff,
-    loginAsAdmin,
-    logout,
-    resetData,
     markNotificationRead,
     markAllNotificationsRead,
     getRequestById,
     getCertificateByNumber,
   } = useNSRITData();
 
-  // Navigation State
-  const [activeView, setActiveView] = useState<'home' | 'student' | 'staff' | 'admin' | 'verify' | 'guide'>('home');
   const [studentTab, setStudentTab] = useState<string>('dashboard');
   const [staffTab, setStaffTab] = useState<string>('dashboard');
   const [adminTab, setAdminTab] = useState<string>('overview');
   const [selectedGuideServiceId, setSelectedGuideServiceId] = useState<string | undefined>();
 
-  // Modals State
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [preselectedApplyServiceId, setPreselectedApplyServiceId] = useState<string | undefined>();
   const [selectedRequestForDetail, setSelectedRequestForDetail] = useState<ServiceRequest | null>(null);
 
-  // Certificate / Receipt Modal State
   const [certModalOpen, setCertModalOpen] = useState(false);
   const [previewCertificate, setPreviewCertificate] = useState<VerifiedCertificate | null>(null);
   const [previewReceiptRequest, setPreviewReceiptRequest] = useState<ServiceRequest | null>(null);
   const [certModalMode, setCertModalMode] = useState<'certificate' | 'receipt'>('certificate');
 
-  // Verification Search State
-  const [verifyTargetCert, setVerifyTargetCert] = useState<string | undefined>();
-
-  // Mobile Sidebar Toggle
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
-  // Global keyboard shortcut (Ctrl+K / Cmd+K) — authenticated portals only
+  // Global keyboard shortcut: Cmd/Ctrl + K for Search
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!currentUser) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsGlobalSearchOpen((prev) => !prev);
@@ -87,37 +105,122 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentUser]);
+  }, []);
 
-  // Handlers
-  const handleOpenLogin = () => setIsLoginModalOpen(true);
-  const handleCloseLogin = () => setIsLoginModalOpen(false);
+  // Derive StudentProfile for Student Portal & Chatbot from authenticated profile + existing store data
+  const activeStudent: StudentProfile | null = useMemo(() => {
+    if (!profile || profile.role !== 'student') return null;
+    const matched = profile.roll_number
+      ? students.find((s) => s.rollNumber.toUpperCase() === profile.roll_number!.toUpperCase())
+      : undefined;
+    if (matched) return matched;
+    return {
+      id: profile.id,
+      rollNumber: profile.roll_number || 'UNASSIGNED',
+      name: profile.full_name || 'NSRIT Student',
+      fatherName: 'Not Recorded',
+      dob: 'Not Recorded',
+      gender: 'Not Specified',
+      branch: profile.branch_code || 'Engineering',
+      branchCode: profile.branch_code || 'GEN',
+      year: 'Current Student',
+      regulation: 'AR20',
+      college: 'Nadimpalli Satyanarayana Raju Institute of Technology',
+      email: profile.email || '',
+      phone: profile.phone || '',
+      cgpa: 0,
+      admissionYear: '',
+      completionYear: '',
+      address: 'Visakhapatnam, Andhra Pradesh',
+      section: '-',
+    };
+  }, [profile, students]);
 
-  const handleLogout = () => {
-    logout();
-    setActiveView('home');
+  // Derive StaffProfile for Staff Verification Portal
+  const activeStaff: StaffProfile | null = useMemo(() => {
+    if (!profile || profile.role !== 'staff') return null;
+    return {
+      id: profile.id,
+      name: profile.full_name || 'Examination Staff',
+      email: profile.email || '',
+      employeeId: profile.id.slice(0, 8).toUpperCase(),
+      designation: 'Examination Verifying Officer',
+      department: 'Examination Cell',
+      role: 'staff',
+      phone: profile.phone || '',
+    };
+  }, [profile]);
+
+  // Derive AdminProfile for CoE Portal
+  const activeAdmin: AdminProfile | null = useMemo(() => {
+    if (!profile || profile.role !== 'coe') return null;
+    return {
+      id: profile.id,
+      name: profile.full_name || 'Controller of Examinations',
+      email: profile.email || '',
+      employeeId: profile.id.slice(0, 8).toUpperCase(),
+      designation: 'Controller of Examinations',
+      department: 'Examination Cell',
+      role: 'admin',
+      phone: profile.phone || '',
+    };
+  }, [profile]);
+
+  const studentRequests = useMemo(() => {
+    if (!activeStudent) return [];
+    return requests.filter(
+      (r) =>
+        r.studentId === activeStudent.id ||
+        r.rollNumber.toUpperCase() === activeStudent.rollNumber.toUpperCase()
+    );
+  }, [activeStudent, requests]);
+
+  const studentNotifications = useMemo(() => {
+    if (!activeStudent) return [];
+    return DataStore.getNotifications(activeStudent.id);
+  }, [activeStudent, requests, auditLogs]);
+
+  const unreadNotificationsCount = useMemo(
+    () => studentNotifications.filter((n) => !n.isRead).length,
+    [studentNotifications]
+  );
+
+  const verificationQueueCount = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          r.status === 'Submitted' ||
+          r.status === 'Under Verification' ||
+          r.status === 'Documents Required'
+      ).length,
+    [requests]
+  );
+
+  const pendingApprovalsCount = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          r.status === 'Submitted' ||
+          r.status === 'Under Verification' ||
+          r.status === 'Approved'
+      ).length,
+    [requests]
+  );
+
+  const dispatchReadyCount = useMemo(
+    () => requests.filter((r) => r.status === 'Ready').length,
+    [requests]
+  );
+
+  const handleLogout = async () => {
+    await signOut();
     setIsMobileSidebarOpen(false);
-  };
-
-  const handleNavigateHome = () => {
-    setIsMobileSidebarOpen(false);
-    if (currentUser?.role === 'student') {
-      setActiveView('student');
-      setStudentTab('dashboard');
-    } else if (currentUser?.role === 'staff') {
-      setActiveView('staff');
-      setStaffTab('dashboard');
-    } else if (currentUser?.role === 'admin') {
-      setActiveView('admin');
-      setAdminTab('overview');
-    } else {
-      setActiveView('home');
-    }
+    navigate('/', { replace: true });
   };
 
   const handleOpenApplyModal = (serviceId?: string) => {
-    if (!currentUser) {
-      setIsLoginModalOpen(true);
+    if (!profile || profile.role !== 'student') {
+      navigate('/login/student');
       return;
     }
     setPreselectedApplyServiceId(serviceId);
@@ -125,16 +228,14 @@ export function App() {
   };
 
   const handleRequestClick = (requestId: string) => {
-    const req = getRequestById(requestId) || requests.find((r) => r.id === requestId);
+    const req = getRequestById(requestId);
     if (req) {
       setSelectedRequestForDetail(req);
     }
   };
 
   const handleOpenCertificatePreview = (certNumber: string) => {
-    const cert =
-      getCertificateByNumber(certNumber) ||
-      certificates.find((c) => c.certificateNumber.toLowerCase() === certNumber.toLowerCase());
+    const cert = getCertificateByNumber(certNumber);
     if (cert) {
       setPreviewCertificate(cert);
       setCertModalMode('certificate');
@@ -149,28 +250,27 @@ export function App() {
   };
 
   const handleNavigateVerify = (certNumber?: string) => {
-    setVerifyTargetCert(certNumber);
-    setActiveView('verify');
     setIsMobileSidebarOpen(false);
+    navigate(certNumber ? `/verify?cert=${encodeURIComponent(certNumber)}` : '/verify');
   };
 
   const handleNavigateGuide = (serviceId?: string) => {
     setSelectedGuideServiceId(serviceId);
-    setActiveView('guide');
     setIsMobileSidebarOpen(false);
+    navigate('/guide');
   };
 
   const handleStudentTabSelect = (tab: string) => {
-    if (tab === 'helpdesk') {
+    if (tab === 'helpdesk' || tab === 'assistant') {
       setIsAssistantOpen(true);
       return;
     }
-    if (tab === 'guide') {
-      handleNavigateGuide();
+    if (tab === 'catalog' || tab === 'faqs') {
+      navigate('/guide');
       return;
     }
     setStudentTab(tab);
-    setActiveView('student');
+    navigate('/student');
   };
 
   const handleAdminTabSelect = (tab: string) => {
@@ -179,265 +279,293 @@ export function App() {
       return;
     }
     setAdminTab(tab);
-    setActiveView('admin');
   };
 
-  const staffVerificationCount = requests.filter(
-    (r) =>
-      r.status === 'Submitted' ||
-      r.status === 'Under Verification' ||
-      r.status === 'Documents Required'
-  ).length;
-  const pendingApprovalsCount = requests.filter(
-    (r) => r.status === 'Submitted' || r.status === 'Under Verification'
-  ).length;
-  const dispatchReadyCount = requests.filter((r) => r.status === 'Ready').length;
+  const renderRoleBanner = (role: AuthRole) => {
+    const labelMap: Record<AuthRole, string> = {
+      student: 'Student Portal',
+      staff: 'Examination Staff Portal',
+      coe: 'Controller of Examinations (CoE) Portal',
+    };
+    const pillClass: Record<AuthRole, string> = {
+      student: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+      staff: 'bg-teal-50 text-teal-800 border-teal-200',
+      coe: 'bg-amber-50 text-amber-900 border-amber-300',
+    };
+    return (
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white border border-[#E5EAF1] px-4 py-2.5 shadow-[0_1px_2px_rgba(30,58,95,0.03)]">
+        <div className="flex items-center gap-2.5">
+          <ShieldCheck className="w-4 h-4 text-[#1E3A5F]" />
+          <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${pillClass[role]}`}>
+            Role: {labelMap[role]}
+          </span>
+          {profile?.email && (
+            <span className="text-xs text-[#64748B] hidden sm:inline">{profile.email}</span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5F7FB] hover:bg-[#DC5454]/10 hover:text-[#DC5454] text-[#1F2937] text-xs font-semibold border border-[#E5EAF1] transition-colors"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Sign out</span>
+        </button>
+      </div>
+    );
+  };
 
   return (
-    <div className="min-h-screen bg-[#F5F7FB] text-[#1F2937] flex flex-col font-sans">
-      {/* Top Application Header */}
+    <div className="min-h-screen bg-[#F5F7FB] text-[#1F2937] flex flex-col font-sans selection:bg-[#3156A5] selection:text-white">
       <Header
-        currentUser={currentUser}
+        role={profile?.role || null}
+        student={activeStudent}
+        admin={activeStaff || activeAdmin}
+        notifications={studentNotifications}
         unreadCount={unreadNotificationsCount}
-        notifications={notifications}
         onMarkNotificationRead={markNotificationRead}
-        onMarkAllNotificationsRead={() => markAllNotificationsRead()}
-        onOpenLogin={handleOpenLogin}
-        onOpenAssistant={() => setIsAssistantOpen(true)}
+        onMarkAllNotificationsRead={() => activeStudent && markAllNotificationsRead(activeStudent.id)}
         onOpenSearch={() => setIsGlobalSearchOpen(true)}
-        onLogout={handleLogout}
-        onNavigateHome={handleNavigateHome}
-        onNavigateVerify={() => handleNavigateVerify()}
-        onNavigateServices={() => handleNavigateGuide()}
+        onOpenAssistant={() => setIsAssistantOpen(true)}
         onOpenProfile={() => {
           setStudentTab('profile');
-          setActiveView('student');
+          navigate('/student');
         }}
+        onOpenLoginModal={() => navigate('/login/student')}
+        onLogout={handleLogout}
+        onToggleSidebar={profile ? () => setIsMobileSidebarOpen((prev) => !prev) : undefined}
         onRequestClick={handleRequestClick}
-        onResetData={resetData}
-        onToggleSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
+        onNavigateHome={() => navigate('/')}
+        onNavigatePublicVerification={() => handleNavigateVerify()}
+        onNavigateServices={() => handleNavigateGuide()}
       />
 
-      {/* Main App Content Router */}
       <div className="flex-1 flex flex-col">
-        {/* VIEW 1: PUBLIC LANDING PAGE */}
-        {activeView === 'home' && !currentUser && (
-          <LandingPage
-            onOpenLogin={handleOpenLogin}
-            onOpenAssistant={() => setIsAssistantOpen(true)}
-            onNavigateVerify={handleNavigateVerify}
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <LandingPage
+                onOpenLogin={() => navigate('/login/student')}
+                onOpenAssistant={() => setIsAssistantOpen(true)}
+                onNavigateVerify={handleNavigateVerify}
+              />
+            }
           />
-        )}
 
-        {/* VIEW 2: PUBLIC VERIFICATION PAGE */}
-        {activeView === 'verify' && (
-          <PublicVerificationView
-            initialCertNumber={verifyTargetCert}
-            onOpenCertificatePreview={handleOpenCertificatePreview}
-            onBackToHome={handleNavigateHome}
+          <Route
+            path="/verify"
+            element={
+              <VerifyRouteView
+                onOpenCertificatePreview={handleOpenCertificatePreview}
+                onBack={() => navigate(profile ? `/${profile.role}` : '/')}
+              />
+            }
           />
-        )}
 
-        {/* VIEW 3: SERVICE GUIDE & FAQS (Authenticated only) */}
-        {activeView === 'guide' && currentUser && (
-          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
-            <ServiceGuideView
-              initialSelectedServiceId={selectedGuideServiceId}
-              onApplyService={handleOpenApplyModal}
-              onOpenAssistant={() => setIsAssistantOpen(true)}
-            />
-          </div>
-        )}
+          <Route
+            path="/guide"
+            element={
+              <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
+                <ServiceGuideView
+                  initialSelectedServiceId={selectedGuideServiceId}
+                  onApplyService={handleOpenApplyModal}
+                  onOpenAssistant={() => setIsAssistantOpen(true)}
+                />
+              </div>
+            }
+          />
 
-        {/* VIEW 4: STUDENT PORTAL */}
-        {currentUser?.role === 'student' &&
-          currentStudent &&
-          (activeView === 'student' || activeView === 'home') && (
-            <div className="flex-1 flex min-w-0">
-              <StudentSidebar
-                currentTab={studentTab}
-                onSelectTab={handleStudentTabSelect}
-                student={currentStudent}
-                unreadCount={unreadNotificationsCount}
-                isOpenMobile={isMobileSidebarOpen}
-                onCloseMobile={() => setIsMobileSidebarOpen(false)}
-              />
+          <Route path="/login/student" element={<RoleLoginPage role="student" />} />
+          <Route path="/login/staff" element={<RoleLoginPage role="staff" />} />
+          <Route path="/login/coe" element={<RoleLoginPage role="coe" />} />
+          <Route path="/register" element={<RegisterPage />} />
 
-              <main className="flex-1 min-w-0 lg:ml-64 px-4 sm:px-6 lg:px-8 py-6">
-                <div className="max-w-6xl mx-auto">
-                  {studentTab === 'dashboard' && (
-                    <StudentDashboard
-                      student={currentStudent}
-                      requests={studentRequests}
-                      notices={notices}
-                      onApplyService={(serviceId) => {
-                        if (serviceId) handleOpenApplyModal(serviceId);
-                        else handleStudentTabSelect('apply');
-                      }}
-                      onRequestClick={handleRequestClick}
-                      onNavigateTab={handleStudentTabSelect}
+          <Route
+            path="/student/*"
+            element={
+              <ProtectedRoute allowedRole="student">
+                {activeStudent ? (
+                  <div className="flex-1 flex min-w-0">
+                    <StudentSidebar
+                      currentTab={studentTab}
+                      onSelectTab={handleStudentTabSelect}
+                      student={activeStudent}
+                      unreadCount={unreadNotificationsCount}
+                      isOpenMobile={isMobileSidebarOpen}
+                      onCloseMobile={() => setIsMobileSidebarOpen(false)}
                     />
-                  )}
 
-                  {studentTab === 'apply' && (
-                    <StudentApplyView
-                      onApplyService={(serviceId) => handleOpenApplyModal(serviceId)}
+                    <main className="flex-1 min-w-0 lg:ml-64 px-4 sm:px-6 lg:px-8 py-6">
+                      <div className="max-w-6xl mx-auto">
+                        {renderRoleBanner('student')}
+
+                        {studentTab === 'dashboard' && (
+                          <StudentDashboard
+                            student={activeStudent}
+                            requests={studentRequests}
+                            notices={notices}
+                            onApplyService={(serviceId) => {
+                              if (serviceId) handleOpenApplyModal(serviceId);
+                              else setStudentTab('apply');
+                            }}
+                            onRequestClick={handleRequestClick}
+                            onNavigateTab={handleStudentTabSelect}
+                          />
+                        )}
+
+                        {studentTab === 'apply' && (
+                          <StudentApplyView onApplyService={(id) => handleOpenApplyModal(id)} />
+                        )}
+
+                        {(studentTab === 'requests' || studentTab === 'track') && (
+                          <MyRequestsView
+                            requests={studentRequests}
+                            onRequestClick={handleRequestClick}
+                            onApplyService={() => handleOpenApplyModal()}
+                            onOpenCertificatePreview={handleOpenCertificatePreview}
+                            onOpenReceiptPreview={handleOpenReceiptPreview}
+                          />
+                        )}
+
+                        {studentTab === 'certificates' && (
+                          <CertificatesView
+                            certificates={certificates.filter(
+                              (c) =>
+                                c.rollNumber.toUpperCase() === activeStudent.rollNumber.toUpperCase()
+                            )}
+                            onOpenCertificatePreview={handleOpenCertificatePreview}
+                            onNavigateVerify={handleNavigateVerify}
+                            onApplyService={() => handleOpenApplyModal('pc')}
+                          />
+                        )}
+
+                        {studentTab === 'announcements' && (
+                          <StudentAnnouncementsView
+                            notices={notices}
+                            onOpenAssistant={() => setIsAssistantOpen(true)}
+                          />
+                        )}
+
+                        {studentTab === 'guide' && (
+                          <ServiceGuideView
+                            initialSelectedServiceId={selectedGuideServiceId}
+                            onApplyService={handleOpenApplyModal}
+                            onOpenAssistant={() => setIsAssistantOpen(true)}
+                          />
+                        )}
+
+                        {studentTab === 'notifications' && (
+                          <StudentNotificationsView
+                            notifications={studentNotifications}
+                            onMarkRead={markNotificationRead}
+                            onMarkAllRead={() => markAllNotificationsRead(activeStudent.id)}
+                            onRequestClick={handleRequestClick}
+                          />
+                        )}
+
+                        {studentTab === 'profile' && (
+                          <StudentProfileView student={activeStudent} />
+                        )}
+                      </div>
+                    </main>
+                  </div>
+                ) : (
+                  <Navigate to="/login/student" replace />
+                )}
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/staff/*"
+            element={
+              <ProtectedRoute allowedRole="staff">
+                {activeStaff ? (
+                  <div className="flex-1 flex min-w-0">
+                    <StaffSidebar
+                      currentTab={staffTab}
+                      onSelectTab={setStaffTab}
+                      staff={activeStaff}
+                      verificationCount={verificationQueueCount}
+                      notificationCount={0}
+                      isOpenMobile={isMobileSidebarOpen}
+                      onCloseMobile={() => setIsMobileSidebarOpen(false)}
                     />
-                  )}
+                    <main className="flex-1 min-w-0 lg:ml-64 px-4 sm:px-6 lg:px-8 py-6">
+                      <div className="max-w-6xl mx-auto">
+                        {renderRoleBanner('staff')}
+                        <StaffDashboard
+                          staff={activeStaff}
+                          requests={requests}
+                          certificates={certificates}
+                          students={students}
+                          auditLogs={auditLogs}
+                          currentTab={staffTab}
+                          onSelectTab={setStaffTab}
+                          onOpenCertificatePreview={handleOpenCertificatePreview}
+                          onRequestClick={handleRequestClick}
+                        />
+                      </div>
+                    </main>
+                  </div>
+                ) : (
+                  <Navigate to="/login/staff" replace />
+                )}
+              </ProtectedRoute>
+            }
+          />
 
-                  {(studentTab === 'requests' || studentTab === 'track') && (
-                    <MyRequestsView
-                      requests={studentRequests}
-                      onRequestClick={handleRequestClick}
-                      onApplyService={() => handleOpenApplyModal()}
-                      onOpenCertificatePreview={handleOpenCertificatePreview}
-                      onOpenReceiptPreview={handleOpenReceiptPreview}
+          <Route
+            path="/coe/*"
+            element={
+              <ProtectedRoute allowedRole="coe">
+                {activeAdmin ? (
+                  <div className="flex-1 flex min-w-0">
+                    <AdminSidebar
+                      currentTab={adminTab}
+                      onSelectTab={handleAdminTabSelect}
+                      admin={activeAdmin}
+                      pendingCount={pendingApprovalsCount}
+                      dispatchCount={dispatchReadyCount}
+                      isOpenMobile={isMobileSidebarOpen}
+                      onCloseMobile={() => setIsMobileSidebarOpen(false)}
                     />
-                  )}
+                    <main className="flex-1 min-w-0 lg:ml-64 px-4 sm:px-6 lg:px-8 py-6">
+                      <div className="max-w-6xl mx-auto">
+                        {renderRoleBanner('coe')}
+                        <AdminDashboard
+                          admin={activeAdmin}
+                          requests={requests}
+                          certificates={certificates}
+                          auditLogs={auditLogs}
+                          students={students}
+                          notices={notices}
+                          currentTab={adminTab}
+                          onSelectTab={handleAdminTabSelect}
+                          onOpenCertificatePreview={handleOpenCertificatePreview}
+                          onOpenAssistant={() => setIsAssistantOpen(true)}
+                        />
+                      </div>
+                    </main>
+                  </div>
+                ) : (
+                  <Navigate to="/login/coe" replace />
+                )}
+              </ProtectedRoute>
+            }
+          />
 
-                  {studentTab === 'certificates' && (
-                    <CertificatesView
-                      certificates={certificates.filter(
-                        (c) => c.rollNumber === currentStudent.rollNumber
-                      )}
-                      onOpenCertificatePreview={handleOpenCertificatePreview}
-                      onNavigateVerify={handleNavigateVerify}
-                      onApplyService={() => handleOpenApplyModal('pc')}
-                    />
-                  )}
-
-                  {studentTab === 'announcements' && (
-                    <StudentAnnouncementsView
-                      notices={notices}
-                      onOpenAssistant={() => setIsAssistantOpen(true)}
-                    />
-                  )}
-
-                  {studentTab === 'notifications' && (
-                    <StudentNotificationsView
-                      notifications={notifications}
-                      onMarkRead={markNotificationRead}
-                      onMarkAllRead={() => markAllNotificationsRead()}
-                      onRequestClick={handleRequestClick}
-                    />
-                  )}
-
-                  {studentTab === 'profile' && (
-                    <StudentProfileView student={currentStudent} />
-                  )}
-                </div>
-              </main>
-            </div>
-          )}
-
-        {/* VIEW 5: STAFF PORTAL */}
-        {currentUser?.role === 'staff' &&
-          currentStaff &&
-          (activeView === 'staff' || activeView === 'home') && (
-            <div className="flex-1 flex min-w-0">
-              <StaffSidebar
-                currentTab={staffTab}
-                onSelectTab={(tab) => {
-                  setStaffTab(tab);
-                  setActiveView('staff');
-                }}
-                staff={currentStaff}
-                verificationCount={staffVerificationCount}
-                notificationCount={staffVerificationCount}
-                isOpenMobile={isMobileSidebarOpen}
-                onCloseMobile={() => setIsMobileSidebarOpen(false)}
-              />
-
-              <main className="flex-1 min-w-0 lg:ml-64 px-4 sm:px-6 lg:px-8 py-6">
-                <div className="max-w-6xl mx-auto">
-                  <StaffDashboard
-                    staff={currentStaff}
-                    requests={requests}
-                    certificates={certificates}
-                    students={students}
-                    auditLogs={auditLogs}
-                    currentTab={staffTab}
-                    onSelectTab={setStaffTab}
-                    onOpenCertificatePreview={handleOpenCertificatePreview}
-                    onRequestClick={handleRequestClick}
-                  />
-                </div>
-              </main>
-            </div>
-          )}
-
-        {/* VIEW 6: COE / ADMIN PORTAL */}
-        {currentUser?.role === 'admin' &&
-          currentAdmin &&
-          (activeView === 'admin' || activeView === 'home') && (
-            <div className="flex-1 flex min-w-0">
-              <AdminSidebar
-                currentTab={adminTab}
-                onSelectTab={handleAdminTabSelect}
-                admin={currentAdmin}
-                pendingCount={pendingApprovalsCount}
-                dispatchCount={dispatchReadyCount}
-                isOpenMobile={isMobileSidebarOpen}
-                onCloseMobile={() => setIsMobileSidebarOpen(false)}
-              />
-
-              <main className="flex-1 min-w-0 lg:ml-64 px-4 sm:px-6 lg:px-8 py-6">
-                <div className="max-w-6xl mx-auto">
-                  <AdminDashboard
-                    admin={currentAdmin}
-                    requests={requests}
-                    certificates={certificates}
-                    auditLogs={auditLogs}
-                    students={students}
-                    notices={notices}
-                    currentTab={adminTab}
-                    onSelectTab={setAdminTab}
-                    onOpenCertificatePreview={handleOpenCertificatePreview}
-                    onOpenAssistant={() => setIsAssistantOpen(true)}
-                  />
-                </div>
-              </main>
-            </div>
-          )}
+          <Route path="/forbidden" element={<ForbiddenPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
       </div>
 
-      {/* MODALS */}
-      <LoginModal
-        isOpen={isLoginModalOpen}
-        onClose={handleCloseLogin}
-        onLoginStudent={(rollNumber) => {
-          const ok = loginAsStudent(rollNumber);
-          if (ok) {
-            setActiveView('student');
-            setStudentTab('dashboard');
-          }
-          return ok;
-        }}
-        onLoginStaff={() => {
-          const ok = loginAsStaff();
-          if (ok) {
-            setActiveView('staff');
-            setStaffTab('dashboard');
-          }
-          return ok;
-        }}
-        onLoginAdmin={() => {
-          const ok = loginAsAdmin();
-          if (ok) {
-            setActiveView('admin');
-            setAdminTab('overview');
-          }
-          return ok;
-        }}
-        onOpenVerify={() => handleNavigateVerify()}
-        onOpenAssistant={() => setIsAssistantOpen(true)}
-      />
-
-      {currentStudent && (
+      {activeStudent && (
         <ApplyServiceModal
           isOpen={isApplyModalOpen}
           onClose={() => setIsApplyModalOpen(false)}
-          student={currentStudent}
+          student={activeStudent}
           initialServiceId={preselectedApplyServiceId}
           onSuccess={(req) => {
             setSelectedRequestForDetail(req);
@@ -465,43 +593,36 @@ export function App() {
       <ChatbotDrawer
         isOpen={isAssistantOpen}
         onClose={() => setIsAssistantOpen(false)}
-        student={currentStudent}
+        student={activeStudent}
         studentRequests={studentRequests}
         students={students}
         notices={notices}
       />
 
-      {currentUser && (
-        <GlobalSearchModal
-          isOpen={isGlobalSearchOpen}
-          onClose={() => setIsGlobalSearchOpen(false)}
-          userRequests={
-            currentUser.role === 'admin' || currentUser.role === 'staff'
-              ? requests
-              : studentRequests
-          }
-          certificates={
-            currentUser.role === 'admin' || currentUser.role === 'staff'
-              ? certificates
-              : currentStudent
-              ? certificates.filter((c) => c.rollNumber === currentStudent.rollNumber)
-              : []
-          }
-          onSelectService={(serviceId) => {
-            handleNavigateGuide(serviceId);
-          }}
-          onSelectRequest={(requestId) => {
-            handleRequestClick(requestId);
-          }}
-          onSelectCertificate={(certNumber) => {
-            handleOpenCertificatePreview(certNumber);
-          }}
-          onSelectFaq={() => {
-            handleNavigateGuide();
-          }}
-        />
-      )}
+      <GlobalSearchModal
+        isOpen={isGlobalSearchOpen}
+        onClose={() => setIsGlobalSearchOpen(false)}
+        onSelectService={(serviceId) => {
+          handleNavigateGuide(serviceId);
+        }}
+        onSelectRequest={(requestId) => {
+          handleRequestClick(requestId);
+        }}
+        onSelectCertificate={(certNumber) => {
+          handleOpenCertificatePreview(certNumber);
+        }}
+      />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 

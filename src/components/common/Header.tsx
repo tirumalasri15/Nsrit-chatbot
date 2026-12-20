@@ -8,65 +8,64 @@ import {
   LogOut,
   ShieldCheck,
   Menu,
-  RefreshCw,
+  BookOpen,
 } from 'lucide-react';
-import { NotificationItem } from '../../types';
-
-interface HeaderUser {
-  role: 'student' | 'staff' | 'admin';
-  id: string;
-  name: string;
-  rollNumber?: string;
-  branchCode?: string;
-  designation?: string;
-  employeeId?: string;
-}
+import { StudentProfile, AdminProfile, StaffProfile, NotificationItem } from '../../types';
+import type { AuthRole } from '../../context/AuthContext';
 
 interface HeaderProps {
-  currentUser?: HeaderUser | null;
-  unreadCount?: number;
+  role: AuthRole | null;
+  student?: StudentProfile | null;
+  admin?: AdminProfile | StaffProfile | null;
   notifications?: NotificationItem[];
+  unreadCount?: number;
   onMarkNotificationRead?: (id: string) => void;
   onMarkAllNotificationsRead?: () => void;
-  onOpenLogin: () => void;
-  onOpenAssistant: () => void;
   onOpenSearch: () => void;
-  onLogout: () => void;
-  onNavigateHome: () => void;
-  onNavigateVerify: () => void;
-  onNavigateServices: () => void;
+  onOpenAssistant: () => void;
   onOpenProfile?: () => void;
-  onRequestClick?: (requestId: string) => void;
-  onResetData?: () => void;
+  onOpenLoginModal?: () => void;
+  onLogout: () => void;
   onToggleSidebar?: () => void;
+  onRequestClick?: (requestId: string) => void;
+  onNavigateHome?: () => void;
+  onNavigatePublicVerification?: () => void;
+  onNavigateServices?: () => void;
 }
 
+const ROLE_LABEL: Record<AuthRole, string> = {
+  student: 'Student',
+  staff: 'Staff',
+  coe: 'Controller of Examinations',
+};
+
 export const Header: React.FC<HeaderProps> = ({
-  currentUser = null,
-  unreadCount = 0,
+  role,
+  student,
+  admin,
   notifications = [],
+  unreadCount,
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
-  onOpenLogin,
-  onOpenAssistant,
   onOpenSearch,
-  onLogout,
-  onNavigateHome,
-  onNavigateVerify,
-  onNavigateServices,
+  onOpenAssistant,
   onOpenProfile,
-  onRequestClick,
-  onResetData,
+  onOpenLoginModal,
+  onLogout,
   onToggleSidebar,
+  onRequestClick,
+  onNavigateHome,
+  onNavigatePublicVerification,
+  onNavigateServices,
 }) => {
-  const isLoggedIn = !!currentUser;
+  const isLoggedIn = !!role;
 
   return (
     <header className="sticky top-0 z-40 h-16 bg-white border-b border-[#E5EAF1] shadow-[0_1px_2px_rgba(30,58,95,0.03)] no-print">
       <div className="h-full px-3 sm:px-6 flex items-center justify-between gap-3">
         {/* Left: Mobile Sidebar Toggle + Logo */}
         <div className="flex items-center gap-2.5 min-w-0">
-          {isLoggedIn && (
+          {isLoggedIn && onToggleSidebar && (
             <button
               type="button"
               onClick={onToggleSidebar}
@@ -79,7 +78,10 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             type="button"
-            onClick={onNavigateHome}
+            onClick={() => {
+              if (onNavigateHome) onNavigateHome();
+              else window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             className="flex items-center text-left focus:outline-none shrink-0"
           >
             <NSRITLogo size="sm" showSubtitle={!isLoggedIn} />
@@ -97,48 +99,57 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* Middle: Search Bar (authenticated portals only) */}
-        {isLoggedIn && (
-          <div className="flex-1 max-w-md mx-2 hidden md:block">
-            <button
-              type="button"
-              onClick={onOpenSearch}
-              className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg bg-[#F5F7FB] hover:bg-[#EEF2F8] border border-[#E5EAF1] text-[#64748B] text-xs transition-colors"
-            >
-              <span className="flex items-center gap-2 truncate">
-                <Search className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
-                <span className="truncate">Search services, applications, certificates...</span>
-              </span>
-              <kbd className="px-1.5 py-0.5 rounded bg-white text-[10px] text-[#64748B] font-mono border border-[#E5EAF1] shrink-0">
-                Ctrl K
-              </kbd>
-            </button>
-          </div>
-        )}
+        {/* Middle: Search Bar */}
+        <div className="flex-1 max-w-md mx-2 hidden md:block">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg bg-[#F5F7FB] hover:bg-[#EEF2F8] border border-[#E5EAF1] text-[#64748B] text-xs transition-colors"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+              <span className="truncate">Search services, applications, certificates...</span>
+            </span>
+            <kbd className="px-1.5 py-0.5 rounded bg-white text-[10px] text-[#64748B] font-mono border border-[#E5EAF1] shrink-0">
+              Ctrl K
+            </kbd>
+          </button>
+        </div>
 
         {/* Right Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {isLoggedIn && (
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            className="md:hidden p-2 rounded-lg text-[#64748B] hover:text-[#1E3A5F] hover:bg-[#F5F7FB]"
+            aria-label="Search"
+            title="Search"
+          >
+            <Search className="w-[18px] h-[18px]" />
+          </button>
+
+          {!isLoggedIn && onNavigateServices && (
             <button
               type="button"
-              onClick={onOpenSearch}
-              className="md:hidden p-2 rounded-lg text-[#64748B] hover:text-[#1E3A5F] hover:bg-[#F5F7FB]"
-              aria-label="Search"
-              title="Search"
+              onClick={onNavigateServices}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#1F2937] hover:text-[#1E3A5F] hover:bg-[#F5F7FB] transition-colors"
             >
-              <Search className="w-[18px] h-[18px]" />
+              <BookOpen className="w-3.5 h-3.5 text-[#64748B]" />
+              <span>Services</span>
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onNavigateVerify}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#1F2937] hover:text-[#1E3A5F] hover:bg-[#F5F7FB] border border-[#E5EAF1] transition-colors"
-            title="Verify NSRIT Issued Certificate"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#16845B]" />
-            <span>Verify Certificate</span>
-          </button>
+          {onNavigatePublicVerification && (
+            <button
+              type="button"
+              onClick={onNavigatePublicVerification}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#1F2937] hover:text-[#1E3A5F] hover:bg-[#F5F7FB] border border-[#E5EAF1] transition-colors"
+              title="Verify NSRIT Issued Certificate"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#16845B]" />
+              <span>Verify Certificate</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -151,12 +162,12 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="sm:hidden">AI</span>
           </button>
 
-          {currentUser?.role === 'student' && (
+          {role === 'student' && student && (
             <>
               <NotificationsDropdown
                 notifications={notifications}
                 unreadCount={unreadCount}
-                studentId={currentUser.id}
+                studentId={student.id}
                 onMarkRead={onMarkNotificationRead}
                 onMarkAllRead={onMarkAllNotificationsRead}
                 onRequestClick={onRequestClick}
@@ -168,60 +179,50 @@ export const Header: React.FC<HeaderProps> = ({
                 title="View Student Profile"
               >
                 <div className="w-7 h-7 rounded-md bg-[#3156A5] text-white font-semibold text-xs flex items-center justify-center shrink-0">
-                  {currentUser.name.charAt(0)}
+                  {student.name.charAt(0)}
                 </div>
                 <div className="hidden md:flex flex-col text-left leading-tight">
                   <span className="text-xs font-semibold text-[#1F2937] max-w-[130px] truncate">
-                    {currentUser.name}
+                    {student.name}
                   </span>
                   <span className="text-[10px] text-[#64748B] font-mono">
-                    {currentUser.rollNumber}
+                    {ROLE_LABEL.student} • {student.rollNumber}
                   </span>
                 </div>
               </button>
             </>
           )}
 
-          {currentUser?.role === 'staff' && (
+          {(role === 'staff' || role === 'coe') && admin && (
             <div className="flex items-center gap-2 pl-2 pr-2 sm:pr-3 py-1 rounded-lg bg-[#F5F7FB] border border-[#E5EAF1]">
-              <div className="w-7 h-7 rounded-md bg-[#3156A5] text-white font-bold text-[10px] flex items-center justify-center shrink-0">
-                STF
-              </div>
-              <div className="hidden md:flex flex-col text-left leading-tight">
-                <span className="text-xs font-semibold text-[#1F2937] max-w-[140px] truncate">
-                  {currentUser.name}
-                </span>
-                <span className="text-[10px] font-medium text-[#3156A5]">
-                  {currentUser.designation || 'Verifying Officer'}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {currentUser?.role === 'admin' && (
-            <div className="flex items-center gap-2 pl-2 pr-2 sm:pr-3 py-1 rounded-lg bg-[#F5F7FB] border border-[#E5EAF1]">
-              <div className="w-7 h-7 rounded-md bg-[#1E3A5F] text-white font-bold text-[10px] flex items-center justify-center shrink-0">
-                COE
+              <div
+                className={`w-7 h-7 rounded-md font-bold text-[10px] flex items-center justify-center shrink-0 ${
+                  role === 'coe'
+                    ? 'bg-[#1E3A5F] text-[#F6C453]'
+                    : 'bg-[#3156A5] text-white'
+                }`}
+              >
+                {role === 'coe' ? 'COE' : 'STF'}
               </div>
               <div className="hidden md:flex flex-col text-left leading-tight">
                 <span className="text-xs font-semibold text-[#1F2937] max-w-[150px] truncate">
-                  {currentUser.name}
+                  {admin.name}
                 </span>
                 <span className="text-[10px] font-medium text-[#3156A5]">
-                  {currentUser.designation || 'Controller of Examinations'}
+                  {ROLE_LABEL[role]}
                 </span>
               </div>
             </div>
           )}
 
-          {!isLoggedIn && (
+          {!isLoggedIn && onOpenLoginModal && (
             <button
               type="button"
-              onClick={onOpenLogin}
+              onClick={onOpenLoginModal}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#3156A5] hover:bg-[#27468A] text-white transition-colors"
             >
               <User className="w-3.5 h-3.5" />
-              <span>Sign In</span>
+              <span>Portal Sign In</span>
             </button>
           )}
 
@@ -229,23 +230,12 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onLogout}
-              className="p-2 rounded-lg text-[#64748B] hover:text-[#DC5454] hover:bg-[#DC5454]/8 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#64748B] hover:text-[#DC5454] hover:bg-[#DC5454]/8 border border-[#E5EAF1] transition-colors"
               title="Sign Out"
-              aria-label="Sign Out"
+              aria-label="Sign out"
             >
-              <LogOut className="w-[18px] h-[18px]" />
-            </button>
-          )}
-
-          {onResetData && (
-            <button
-              type="button"
-              onClick={onResetData}
-              className="hidden xl:flex p-2 rounded-lg text-[#94A3B8] hover:text-[#1E3A5F] hover:bg-[#F5F7FB] transition-colors"
-              title="Reset Demo Data"
-              aria-label="Reset Demo Data"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sign out</span>
             </button>
           )}
         </div>

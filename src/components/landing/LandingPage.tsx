@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   GraduationCap,
   ShieldCheck,
@@ -636,8 +637,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     onClick={onOpenLogin}
                     className="hover:text-white transition-colors"
                   >
-                    Portal Sign In
+                    Student Login
                   </button>
+                </li>
+                <li>
+                  <Link to="/login/staff" className="hover:text-white transition-colors">
+                    Staff Sign-in
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/login/coe" className="hover:text-white transition-colors">
+                    CoE Sign-in
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/guide" className="hover:text-white transition-colors">
+                    Service Guide &amp; Fees
+                  </Link>
                 </li>
               </ul>
             </div>

@@ -10,6 +10,8 @@ import {
   BadgeIndianRupee,
   BarChart3,
   Search,
+  Award,
+  History,
   X,
 } from 'lucide-react';
 import { AdminProfile } from '../../types';
@@ -55,6 +57,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'services', label: 'Services & Fees', icon: BadgeIndianRupee },
     { id: 'report', label: 'Daily Report', icon: BarChart3 },
     { id: 'track', label: 'Track Application', icon: Search },
+    { id: 'certificates', label: 'Issued Certificates', icon: Award },
+    { id: 'audit', label: 'Audit Trail Logs', icon: History },
   ];
 
   const handleItemClick = (id: string) => {
