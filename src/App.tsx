@@ -9,6 +9,7 @@ import { CertificatesView } from './components/student/CertificatesView';
 import { StudentProfileView } from './components/student/StudentProfileView';
 import { StudentNotificationsView } from './components/student/StudentNotificationsView';
 import { StudentAnnouncementsView } from './components/student/StudentAnnouncementsView';
+import { StudentApplyView } from './components/student/StudentApplyView';
 import { ApplyServiceModal } from './components/student/ApplyServiceModal';
 import { RequestDetailModal } from './components/student/RequestDetailModal';
 import { CertificatePreviewModal } from './components/student/CertificatePreviewModal';
@@ -75,9 +76,10 @@ export function App() {
   // Mobile Sidebar Toggle
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
-  // Global keyboard shortcut (Ctrl+K / Cmd+K)
+  // Global keyboard shortcut (Ctrl+K / Cmd+K) — authenticated portals only
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!currentUser) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsGlobalSearchOpen((prev) => !prev);
@@ -85,7 +87,7 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [currentUser]);
 
   // Handlers
   const handleOpenLogin = () => setIsLoginModalOpen(true);
@@ -159,12 +161,25 @@ export function App() {
   };
 
   const handleStudentTabSelect = (tab: string) => {
-    if (tab === 'apply') {
-      handleOpenApplyModal();
+    if (tab === 'helpdesk') {
+      setIsAssistantOpen(true);
+      return;
+    }
+    if (tab === 'guide') {
+      handleNavigateGuide();
       return;
     }
     setStudentTab(tab);
     setActiveView('student');
+  };
+
+  const handleAdminTabSelect = (tab: string) => {
+    if (tab === 'helpdesk') {
+      setIsAssistantOpen(true);
+      return;
+    }
+    setAdminTab(tab);
+    setActiveView('admin');
   };
 
   const staffVerificationCount = requests.filter(
@@ -211,8 +226,6 @@ export function App() {
             onOpenLogin={handleOpenLogin}
             onOpenAssistant={() => setIsAssistantOpen(true)}
             onNavigateVerify={handleNavigateVerify}
-            onNavigateServiceGuide={handleNavigateGuide}
-            notices={notices}
           />
         )}
 
@@ -225,8 +238,8 @@ export function App() {
           />
         )}
 
-        {/* VIEW 3: SERVICE GUIDE & FAQS */}
-        {activeView === 'guide' && (
+        {/* VIEW 3: SERVICE GUIDE & FAQS (Authenticated only) */}
+        {activeView === 'guide' && currentUser && (
           <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
             <ServiceGuideView
               initialSelectedServiceId={selectedGuideServiceId}
@@ -246,7 +259,6 @@ export function App() {
                 onSelectTab={handleStudentTabSelect}
                 student={currentStudent}
                 unreadCount={unreadNotificationsCount}
-                onLogout={handleLogout}
                 isOpenMobile={isMobileSidebarOpen}
                 onCloseMobile={() => setIsMobileSidebarOpen(false)}
               />
@@ -258,9 +270,18 @@ export function App() {
                       student={currentStudent}
                       requests={studentRequests}
                       notices={notices}
-                      onApplyService={handleOpenApplyModal}
+                      onApplyService={(serviceId) => {
+                        if (serviceId) handleOpenApplyModal(serviceId);
+                        else handleStudentTabSelect('apply');
+                      }}
                       onRequestClick={handleRequestClick}
                       onNavigateTab={handleStudentTabSelect}
+                    />
+                  )}
+
+                  {studentTab === 'apply' && (
+                    <StudentApplyView
+                      onApplyService={(serviceId) => handleOpenApplyModal(serviceId)}
                     />
                   )}
 
@@ -288,14 +309,6 @@ export function App() {
                   {studentTab === 'announcements' && (
                     <StudentAnnouncementsView
                       notices={notices}
-                      onOpenAssistant={() => setIsAssistantOpen(true)}
-                    />
-                  )}
-
-                  {studentTab === 'helpdesk' && (
-                    <ServiceGuideView
-                      initialSelectedServiceId={selectedGuideServiceId}
-                      onApplyService={handleOpenApplyModal}
                       onOpenAssistant={() => setIsAssistantOpen(true)}
                     />
                   )}
@@ -331,7 +344,6 @@ export function App() {
                 staff={currentStaff}
                 verificationCount={staffVerificationCount}
                 notificationCount={staffVerificationCount}
-                onLogout={handleLogout}
                 isOpenMobile={isMobileSidebarOpen}
                 onCloseMobile={() => setIsMobileSidebarOpen(false)}
               />
@@ -361,14 +373,10 @@ export function App() {
             <div className="flex-1 flex min-w-0">
               <AdminSidebar
                 currentTab={adminTab}
-                onSelectTab={(tab) => {
-                  setAdminTab(tab);
-                  setActiveView('admin');
-                }}
+                onSelectTab={handleAdminTabSelect}
                 admin={currentAdmin}
                 pendingCount={pendingApprovalsCount}
                 dispatchCount={dispatchReadyCount}
-                onLogout={handleLogout}
                 isOpenMobile={isMobileSidebarOpen}
                 onCloseMobile={() => setIsMobileSidebarOpen(false)}
               />
@@ -463,34 +471,36 @@ export function App() {
         notices={notices}
       />
 
-      <GlobalSearchModal
-        isOpen={isGlobalSearchOpen}
-        onClose={() => setIsGlobalSearchOpen(false)}
-        userRequests={
-          currentUser?.role === 'admin' || currentUser?.role === 'staff'
-            ? requests
-            : studentRequests
-        }
-        certificates={
-          currentUser?.role === 'admin' || currentUser?.role === 'staff'
-            ? certificates
-            : currentStudent
-            ? certificates.filter((c) => c.rollNumber === currentStudent.rollNumber)
-            : []
-        }
-        onSelectService={(serviceId) => {
-          handleNavigateGuide(serviceId);
-        }}
-        onSelectRequest={(requestId) => {
-          handleRequestClick(requestId);
-        }}
-        onSelectCertificate={(certNumber) => {
-          handleOpenCertificatePreview(certNumber);
-        }}
-        onSelectFaq={() => {
-          handleNavigateGuide();
-        }}
-      />
+      {currentUser && (
+        <GlobalSearchModal
+          isOpen={isGlobalSearchOpen}
+          onClose={() => setIsGlobalSearchOpen(false)}
+          userRequests={
+            currentUser.role === 'admin' || currentUser.role === 'staff'
+              ? requests
+              : studentRequests
+          }
+          certificates={
+            currentUser.role === 'admin' || currentUser.role === 'staff'
+              ? certificates
+              : currentStudent
+              ? certificates.filter((c) => c.rollNumber === currentStudent.rollNumber)
+              : []
+          }
+          onSelectService={(serviceId) => {
+            handleNavigateGuide(serviceId);
+          }}
+          onSelectRequest={(requestId) => {
+            handleRequestClick(requestId);
+          }}
+          onSelectCertificate={(certNumber) => {
+            handleOpenCertificatePreview(certNumber);
+          }}
+          onSelectFaq={() => {
+            handleNavigateGuide();
+          }}
+        />
+      )}
     </div>
   );
 }

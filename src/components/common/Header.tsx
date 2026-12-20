@@ -8,7 +8,6 @@ import {
   LogOut,
   ShieldCheck,
   Menu,
-  BookOpen,
   RefreshCw,
 } from 'lucide-react';
 import { NotificationItem } from '../../types';
@@ -98,43 +97,36 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* Middle: Search Bar */}
-        <div className="flex-1 max-w-md mx-2 hidden md:block">
-          <button
-            type="button"
-            onClick={onOpenSearch}
-            className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg bg-[#F5F7FB] hover:bg-[#EEF2F8] border border-[#E5EAF1] text-[#64748B] text-xs transition-colors"
-          >
-            <span className="flex items-center gap-2 truncate">
-              <Search className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
-              <span className="truncate">Search services, applications, certificates...</span>
-            </span>
-            <kbd className="px-1.5 py-0.5 rounded bg-white text-[10px] text-[#64748B] font-mono border border-[#E5EAF1] shrink-0">
-              Ctrl K
-            </kbd>
-          </button>
-        </div>
+        {/* Middle: Search Bar (authenticated portals only) */}
+        {isLoggedIn && (
+          <div className="flex-1 max-w-md mx-2 hidden md:block">
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg bg-[#F5F7FB] hover:bg-[#EEF2F8] border border-[#E5EAF1] text-[#64748B] text-xs transition-colors"
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Search className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                <span className="truncate">Search services, applications, certificates...</span>
+              </span>
+              <kbd className="px-1.5 py-0.5 rounded bg-white text-[10px] text-[#64748B] font-mono border border-[#E5EAF1] shrink-0">
+                Ctrl K
+              </kbd>
+            </button>
+          </div>
+        )}
 
         {/* Right Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenSearch}
-            className="md:hidden p-2 rounded-lg text-[#64748B] hover:text-[#1E3A5F] hover:bg-[#F5F7FB]"
-            aria-label="Search"
-            title="Search"
-          >
-            <Search className="w-[18px] h-[18px]" />
-          </button>
-
-          {!isLoggedIn && (
+          {isLoggedIn && (
             <button
               type="button"
-              onClick={onNavigateServices}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#1F2937] hover:text-[#1E3A5F] hover:bg-[#F5F7FB] transition-colors"
+              onClick={onOpenSearch}
+              className="md:hidden p-2 rounded-lg text-[#64748B] hover:text-[#1E3A5F] hover:bg-[#F5F7FB]"
+              aria-label="Search"
+              title="Search"
             >
-              <BookOpen className="w-3.5 h-3.5 text-[#64748B]" />
-              <span>Services</span>
+              <Search className="w-[18px] h-[18px]" />
             </button>
           )}
 
