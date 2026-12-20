@@ -53,48 +53,50 @@ export const ServiceGuideView: React.FC<ServiceGuideViewProps> = ({
   });
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="space-y-6 pb-12">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 font-display tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#1E3A5F] tracking-tight">
             Examination Services Guide & FAQs
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Comprehensive rules, required documents, fee structures, and procedural guidelines.
+          <p className="text-xs sm:text-sm text-[#64748B] mt-0.5">
+            Required documents, fee structures, timelines, and examination cell procedures.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={onOpenAssistant}
-          className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold text-xs shadow-xs flex items-center gap-1.5 self-start sm:self-auto transition-colors"
+          className="px-4 py-2 rounded-lg bg-[#1E3A5F] hover:bg-[#152B47] text-white font-semibold text-xs flex items-center gap-1.5 self-start sm:self-auto transition-colors"
         >
-          <Bot className="w-4 h-4" />
+          <Bot className="w-4 h-4 text-[#F6C453]" />
           <span>Ask EMS Assistant</span>
         </button>
       </div>
 
       {/* Services Master-Detail Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left Side: Services List (4 cols) */}
-        <div className="lg:col-span-4 bg-white rounded-3xl border border-slate-200/80 shadow-xs p-3 space-y-1.5 max-h-[600px] overflow-y-auto">
-          <span className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider block py-1.5">
+        <div className="lg:col-span-4 bg-white rounded-xl border border-[#E5EAF1] shadow-[0_1px_2px_rgba(30,58,95,0.04)] p-3 space-y-1 max-h-[600px] overflow-y-auto">
+          <span className="px-3 text-[10px] font-semibold text-[#64748B] uppercase tracking-wider block py-1.5">
             Select Examination Service
           </span>
           {NSRIT_SERVICES.map((svc) => (
             <button
               key={svc.id}
+              type="button"
               onClick={() => setSelectedServiceId(svc.id)}
-              className={`w-full text-left p-3 rounded-2xl text-xs transition-all flex items-center justify-between ${
+              className={`w-full text-left p-3 rounded-lg text-xs transition-colors flex items-center justify-between ${
                 selectedServiceId === svc.id
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20 font-bold'
-                  : 'text-slate-700 hover:bg-slate-50 font-medium'
+                  ? 'bg-[#3156A5] text-white font-semibold'
+                  : 'text-[#1F2937] hover:bg-[#F5F7FB] font-medium'
               }`}
             >
               <div className="min-w-0 pr-2">
                 <span
                   className={`text-[10px] font-mono block ${
-                    selectedServiceId === svc.id ? 'text-blue-200' : 'text-slate-400'
+                    selectedServiceId === svc.id ? 'text-white/75' : 'text-[#64748B]'
                   }`}
                 >
                   {svc.code}
@@ -103,7 +105,7 @@ export const ServiceGuideView: React.FC<ServiceGuideViewProps> = ({
               </div>
               <span
                 className={`text-[11px] shrink-0 font-semibold ${
-                  selectedServiceId === svc.id ? 'text-white' : 'text-slate-500'
+                  selectedServiceId === svc.id ? 'text-white' : 'text-[#64748B]'
                 }`}
               >
                 ₹{svc.fee}
@@ -113,23 +115,24 @@ export const ServiceGuideView: React.FC<ServiceGuideViewProps> = ({
         </div>
 
         {/* Right Side: Selected Service Full Guidelines (8 cols) */}
-        <div className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 sm:p-8 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between pb-4 border-b border-slate-100 gap-4">
+        <div className="lg:col-span-8 bg-white rounded-xl border border-[#E5EAF1] shadow-[0_1px_2px_rgba(30,58,95,0.04)] p-6 sm:p-7 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between pb-4 border-b border-[#E5EAF1] gap-4">
             <div>
-              <span className="px-2.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 text-blue-800">
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#1E3A5F]/8 text-[#1E3A5F]">
                 {currentService.code}
               </span>
-              <h2 className="text-xl font-bold text-slate-900 font-display mt-1">
+              <h2 className="text-xl font-bold text-[#1E3A5F] mt-1.5">
                 {currentService.name}
               </h2>
-              <p className="text-xs text-slate-600 mt-1">{currentService.description}</p>
+              <p className="text-xs text-[#64748B] mt-1">{currentService.description}</p>
             </div>
 
             <button
+              type="button"
               onClick={() => onApplyService(currentService.id)}
-              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-600/20 flex items-center gap-2 shrink-0 transition-all self-start"
+              className="px-5 py-2.5 rounded-lg bg-[#3156A5] hover:bg-[#27468A] text-white font-semibold text-xs flex items-center gap-2 shrink-0 transition-colors self-start"
             >
-              <span>Apply for This Service</span>
+              <span>Apply Now</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -214,7 +217,7 @@ export const ServiceGuideView: React.FC<ServiceGuideViewProps> = ({
       </div>
 
       {/* Frequently Asked Questions Section */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 sm:p-8 space-y-6">
+      <div className="bg-white rounded-xl border border-[#E5EAF1] shadow-[0_1px_2px_rgba(30,58,95,0.04)] p-6 sm:p-7 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">
@@ -244,10 +247,10 @@ export const ServiceGuideView: React.FC<ServiceGuideViewProps> = ({
             <button
               key={cat}
               onClick={() => setSelectedFaqCategory(cat)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                 selectedFaqCategory === cat
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  ? 'bg-[#3156A5] text-white'
+                  : 'bg-[#F5F7FB] text-[#64748B] hover:text-[#1E3A5F]'
               }`}
             >
               {cat}

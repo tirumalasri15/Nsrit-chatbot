@@ -1,17 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  Bot,
-  X,
-  Send,
-  Sparkles,
-  RefreshCcw,
-  User,
-  AlertCircle,
-  HelpCircle,
-  Clock,
-  CheckCircle2,
-  Minimize2,
-} from 'lucide-react';
+import { Bot, X, Send, RefreshCcw, User } from 'lucide-react';
 import { StudentProfile, ServiceRequest, ChatMessage, NoticeItem } from '../../types';
 import { NSRIT_NOTICES } from '../../data/servicesData';
 import { DataStore } from '../../services/store';
@@ -43,14 +31,13 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       role: 'assistant',
       text: `Hello ${
         student ? student.name.split(' ')[0] : 'there'
-      }! I am the **NSRIT EMS Assistant**.\n\nI am connected to all **${activeNotices.length} official circulars/notices** and **${activeStudents.length} student records**. Ask me anything about:\n- Exam notifications, fees, late fee deadlines & instructions\n- Any student's roll number, CGPA, branch, email, or phone\n- Branch summaries, toppers, and certificate services`,
+      }! I am the **NSRIT EMS Assistant**.\n\nI am connected to **${activeNotices.length} official circulars/notices** and **${activeStudents.length} student records**. Ask me about:\n- Exam notifications, fees, late fee deadlines & instructions\n- Any student's roll number, CGPA, branch, email, or phone\n- Branch summaries, toppers, and certificate services`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
 
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -67,14 +54,14 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   }, [isOpen, messages]);
 
   const quickPrompts = [
-    'What are the latest circulars & exam fees?',
-    'Branch-wise student summary & toppers',
-    '5th Sem Regular AR23 last date & fee',
-    '7th Sem Supplementary 2022 batch details',
+    'Latest circulars & exam fees',
+    'Branch-wise student summary',
+    '5th Sem Regular AR23 fee',
+    '7th Sem Supplementary 2022',
     'Students with CGPA above 9.0',
     studentRequests.length > 0
-      ? 'What is the status of my active request?'
-      : 'What documents are needed for 7th Sem Regular?',
+      ? 'Status of my active request'
+      : 'Documents for 7th Sem Regular',
   ];
 
   const handleSend = async (textToSend?: string) => {
@@ -91,9 +78,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
     setIsLoading(true);
-    setErrorMsg(null);
 
-    // Prepare student context for server
     const studentContext = student
       ? {
           name: student.name,
@@ -144,7 +129,13 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       setMessages((prev) => [...prev, botMsg]);
     } catch (err: any) {
       console.warn('Chat service call failed, providing fail-safe answer:', err);
-      const fallbackText = getSmartFallbackResponse(text, student, studentRequests);
+      const fallbackText = answerQueryDeterministically(
+        text,
+        activeNotices,
+        activeStudents,
+        student,
+        studentRequests
+      );
       const fallbackMsg: ChatMessage = {
         id: `bot-fallback-${Date.now()}`,
         role: 'assistant',
@@ -155,20 +146,6 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const getSmartFallbackResponse = (
-    userText: string,
-    studentProfile?: StudentProfile | null,
-    requests: ServiceRequest[] = []
-  ): string => {
-    return answerQueryDeterministically(
-      userText,
-      activeNotices,
-      activeStudents,
-      studentProfile,
-      requests
-    );
   };
 
   const handleClearChat = () => {
@@ -185,85 +162,95 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-[#1E3A5F]/35 backdrop-blur-[1px] no-print"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
-        className="w-full sm:w-[460px] h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-250"
+        className="w-full sm:w-[440px] h-full bg-white shadow-2xl flex flex-col border-l border-[#E5EAF1]"
         role="dialog"
         aria-label="EMS Assistant Chat"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3.5 bg-gradient-to-r from-blue-900 via-blue-950 to-indigo-950 text-white border-b border-blue-900/50">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600/30 border border-blue-400/30 flex items-center justify-center text-amber-400">
+        <div className="flex items-center justify-between px-4 py-3.5 bg-[#1E3A5F] text-white shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-white/12 border border-white/20 flex items-center justify-center text-[#F6C453] shrink-0">
               <Bot className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold tracking-tight">EMS Assistant</h3>
-                <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                <h3 className="text-sm font-semibold tracking-tight truncate">EMS Assistant</h3>
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#16845B]/30 text-[#A7F3D0] border border-[#6EE7B7]/30">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#6EE7B7]" />
                   Online
                 </span>
               </div>
-              <p className="text-[11px] text-blue-200/80">
-                NSRIT Examination Cell Virtual Guide
+              <p className="text-[11px] text-white/70 truncate">
+                NSRIT Examination Cell Virtual Assistant
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
+              type="button"
               onClick={handleClearChat}
-              className="p-1.5 rounded-lg text-blue-200 hover:text-white hover:bg-white/10 transition-colors"
+              className="p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition-colors"
               title="Clear chat"
+              aria-label="Clear chat"
             >
               <RefreshCcw className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-blue-200 hover:text-white hover:bg-white/10 transition-colors"
+              className="p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition-colors"
               title="Close chat"
+              aria-label="Close chat"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Student Context Pill (if logged in) */}
+        {/* Context Bar */}
         {student && (
-          <div className="px-4 py-2 bg-blue-50/70 border-b border-blue-100 flex items-center justify-between text-xs text-blue-900">
-            <div className="flex items-center gap-2 truncate">
-              <span className="font-semibold">{student.name}</span>
-              <span className="text-blue-600 font-mono text-[11px]">({student.rollNumber})</span>
+          <div className="px-4 py-2 bg-[#F5F7FB] border-b border-[#E5EAF1] flex items-center justify-between text-[11px]">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-semibold text-[#1E3A5F] truncate">{student.name}</span>
+              <span className="text-[#3156A5] font-mono">({student.rollNumber})</span>
             </div>
-            <span className="text-[11px] text-blue-600 font-medium">
-              {studentRequests.length} active request{studentRequests.length !== 1 ? 's' : ''}
+            <span className="text-[#64748B] shrink-0">
+              {studentRequests.length} request{studentRequests.length !== 1 ? 's' : ''}
             </span>
           </div>
         )}
 
-        {/* Messages Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/50">
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#F5F7FB]">
           {messages.map((msg) => {
             const isBot = msg.role === 'assistant';
             return (
               <div
                 key={msg.id}
-                className={`flex gap-3 ${isBot ? 'justify-start' : 'justify-end'}`}
+                className={`flex gap-2.5 ${isBot ? 'justify-start' : 'justify-end'}`}
               >
                 {isBot && (
-                  <div className="w-7 h-7 rounded-lg bg-blue-900 text-amber-300 flex items-center justify-center shrink-0 text-xs shadow-2xs mt-0.5">
+                  <div className="w-7 h-7 rounded-lg bg-[#1E3A5F] text-[#F6C453] flex items-center justify-center shrink-0 mt-0.5">
                     <Bot className="w-4 h-4" />
                   </div>
                 )}
+
                 <div
-                  className={`max-w-[85%] rounded-2xl p-3.5 shadow-2xs text-xs leading-relaxed ${
+                  className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     isBot
-                      ? 'bg-white text-slate-800 border border-slate-200/80'
-                      : 'bg-blue-600 text-white rounded-br-xs'
+                      ? 'bg-white text-[#1F2937] border border-[#E5EAF1] shadow-[0_1px_2px_rgba(30,58,95,0.04)] rounded-tl-sm'
+                      : 'bg-[#3156A5] text-white rounded-tr-sm'
                   }`}
                 >
-                  <div className="whitespace-pre-wrap font-sans">
-                    {/* Render headings, bold, and inline code cleanly */}
+                  <div className="whitespace-pre-wrap">
                     {msg.text.split('\n').map((line, idx) => {
                       const isHeading = line.startsWith('### ');
                       const cleanLine = isHeading ? line.slice(4) : line;
@@ -272,13 +259,13 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                         <p
                           key={idx}
                           className={`${idx > 0 ? 'mt-1.5' : ''} ${
-                            isHeading ? 'font-bold text-slate-900 text-[13px]' : ''
+                            isHeading ? 'font-bold text-[#1E3A5F] text-[13px]' : ''
                           }`}
                         >
                           {parts.map((part, pIdx) => {
                             if (part.startsWith('**') && part.endsWith('**')) {
                               return (
-                                <strong key={pIdx} className="font-bold">
+                                <strong key={pIdx} className="font-semibold">
                                   {part.slice(2, -2)}
                                 </strong>
                               );
@@ -288,7 +275,9 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                                 <code
                                   key={pIdx}
                                   className={`px-1 py-0.5 rounded font-mono text-[11px] ${
-                                    isBot ? 'bg-slate-100 text-blue-700' : 'bg-blue-700/60 text-white'
+                                    isBot
+                                      ? 'bg-[#F5F7FB] text-[#3156A5] border border-[#E5EAF1]'
+                                      : 'bg-white/15 text-white'
                                   }`}
                                 >
                                   {part.slice(1, -1)}
@@ -302,8 +291,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                     })}
                   </div>
                   <div
-                    className={`text-[10px] mt-1 text-right ${
-                      isBot ? 'text-slate-400' : 'text-blue-200'
+                    className={`text-[10px] mt-1.5 text-right ${
+                      isBot ? 'text-[#64748B]' : 'text-white/75'
                     }`}
                   >
                     {msg.timestamp}
@@ -311,7 +300,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                 </div>
 
                 {!isBot && (
-                  <div className="w-7 h-7 rounded-lg bg-slate-800 text-white flex items-center justify-center shrink-0 text-xs shadow-2xs mt-0.5">
+                  <div className="w-7 h-7 rounded-lg bg-[#3156A5] text-white flex items-center justify-center shrink-0 mt-0.5">
                     <User className="w-4 h-4" />
                   </div>
                 )}
@@ -320,23 +309,21 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           })}
 
           {isLoading && (
-            <div className="flex gap-3 items-center text-xs text-slate-500">
-              <div className="w-7 h-7 rounded-lg bg-blue-900 text-amber-300 flex items-center justify-center shrink-0 text-xs">
+            <div className="flex gap-2.5 items-center text-xs text-[#64748B]">
+              <div className="w-7 h-7 rounded-lg bg-[#1E3A5F] text-[#F6C453] flex items-center justify-center shrink-0">
                 <Bot className="w-4 h-4" />
               </div>
-              <div className="bg-white border border-slate-200 rounded-2xl px-4 py-2.5 flex items-center gap-1.5 shadow-2xs">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-bounce" />
+              <div className="bg-white border border-[#E5EAF1] rounded-xl rounded-tl-sm px-3.5 py-2.5 flex items-center gap-1.5 shadow-[0_1px_2px_rgba(30,58,95,0.04)]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#3156A5] animate-bounce" />
                 <span
-                  className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-bounce"
+                  className="w-1.5 h-1.5 rounded-full bg-[#3156A5] animate-bounce"
                   style={{ animationDelay: '0.15s' }}
                 />
                 <span
-                  className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-bounce"
+                  className="w-1.5 h-1.5 rounded-full bg-[#3156A5] animate-bounce"
                   style={{ animationDelay: '0.3s' }}
                 />
-                <span className="ml-1 text-[11px] text-slate-400 font-medium">
-                  Reviewing examination records...
-                </span>
+                <span className="ml-1.5 text-[11px] text-[#64748B]">Checking records...</span>
               </div>
             </div>
           )}
@@ -344,22 +331,22 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Suggested Prompt Chips */}
-        <div className="px-4 py-2 bg-white border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+        {/* Quick Prompts */}
+        <div className="px-3.5 py-2 bg-white border-t border-[#E5EAF1] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {quickPrompts.map((prompt, i) => (
             <button
               key={i}
+              type="button"
               onClick={() => handleSend(prompt)}
-              className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 whitespace-nowrap transition-colors shrink-0 border border-slate-200/60"
+              className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#F5F7FB] hover:bg-[#EEF2F8] hover:text-[#1E3A5F] text-[#64748B] whitespace-nowrap transition-colors shrink-0 border border-[#E5EAF1]"
             >
               {prompt}
             </button>
           ))}
         </div>
 
-        {/* Input Bar */}
-        <div className="p-3 bg-white border-t border-slate-200">
+        {/* Input */}
+        <div className="p-3 bg-white border-t border-[#E5EAF1] shrink-0">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -372,19 +359,20 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask about any student, roll no, circular, fee..."
-              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              placeholder="Ask about students, circulars, fees, or status..."
+              className="flex-1 px-3.5 py-2.5 rounded-lg border border-[#E5EAF1] bg-[#F5F7FB] focus:bg-white text-xs text-[#1F2937] placeholder-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#3156A5]/20 focus:border-[#3156A5]"
             />
             <button
               type="submit"
               disabled={!input.trim() || isLoading}
-              className="p-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white shadow-xs transition-colors"
+              className="p-2.5 rounded-lg bg-[#3156A5] hover:bg-[#27468A] disabled:opacity-40 text-white transition-colors shrink-0"
+              aria-label="Send message"
             >
               <Send className="w-4 h-4" />
             </button>
           </form>
-          <div className="flex items-center justify-between mt-2 px-1 text-[10px] text-slate-400">
-            <span>Powered by Gemini AI • NSRIT EMS</span>
+          <div className="flex items-center justify-between mt-2 px-0.5 text-[10px] text-[#64748B]">
+            <span>NSRIT EMS Assistant</span>
             <span>Room 104 • examcell@nsrit.edu.in</span>
           </div>
         </div>

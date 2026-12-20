@@ -15,88 +15,89 @@ export const NSRITLogo: React.FC<LogoProps> = ({
     sm: 'w-8 h-8',
     md: 'w-10 h-10',
     lg: 'w-12 h-12',
-    xl: 'w-16 h-16',
+    xl: 'w-14 h-14',
   };
 
   const textSizes = {
     sm: 'text-sm',
     md: 'text-base',
     lg: 'text-lg',
-    xl: 'text-2xl',
+    xl: 'text-xl',
   };
 
   const isLight = variant === 'light';
 
   return (
-    <div className="flex items-center gap-3 select-none">
-      {/* NSRIT Emblem Crest */}
+    <div className="flex items-center gap-2.5 select-none">
+      {/* Institutional Crest */}
       <div
-        className={`${iconSizes[size]} relative flex items-center justify-center rounded-xl bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 border border-blue-400/30 shadow-md shadow-blue-950/20 text-white shrink-0 overflow-hidden group`}
+        className={`${iconSizes[size]} relative flex items-center justify-center rounded-lg shrink-0 ${
+          isLight
+            ? 'bg-white/12 border border-white/25 text-white'
+            : 'bg-[#1E3A5F] border border-[#1E3A5F] text-white shadow-xs'
+        }`}
       >
-        {/* Subtle decorative inner ring */}
-        <div className="absolute inset-0.5 rounded-[10px] border border-amber-400/40 pointer-events-none" />
-        
-        {/* Crest glyph */}
         <svg
           viewBox="0 0 48 48"
-          className="w-3/4 h-3/4 text-amber-400 drop-shadow"
+          className={`w-[72%] h-[72%] ${isLight ? 'text-white' : 'text-[#F6C453]'}`}
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
         >
-          {/* Shield Outline */}
           <path
             d="M24 4L7 11V23C7 33.5 14.3 43.2 24 46C33.7 43.2 41 33.5 41 23V11L24 4Z"
             fill="currentColor"
-            fillOpacity="0.15"
+            fillOpacity="0.14"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          {/* Torch / Flame & Book of Knowledge */}
           <path
-            d="M24 13V24M24 13C24 13 21 16 21 18C21 19.6569 22.3431 21 24 21C25.6569 21 27 19.6569 27 18C27 16 24 13 24 13Z"
+            d="M24 12.5V22.5M24 12.5C24 12.5 21.2 15.3 21.2 17.2C21.2 18.75 22.45 20 24 20C25.55 20 26.8 18.75 26.8 17.2C26.8 15.3 24 12.5 24 12.5Z"
             fill="currentColor"
             stroke="currentColor"
-            strokeWidth="1.5"
+            strokeWidth="1.4"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          {/* Open Book */}
           <path
-            d="M14 27C17 26 21 26 24 28C27 26 31 26 34 27V36C31 35 27 35 24 37C21 35 17 35 14 36V27Z"
+            d="M14 26.5C17 25.5 21 25.5 24 27.5C27 25.5 31 25.5 34 26.5V35.5C31 34.5 27 34.5 24 36.5C21 34.5 17 34.5 14 35.5V26.5Z"
             fill="currentColor"
-            fillOpacity="0.4"
+            fillOpacity="0.32"
             stroke="currentColor"
             strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <path d="M24 28V37" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M24 27.5V36.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
-
-        {/* Small Golden Star Accent */}
-        <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
       </div>
 
       {/* Brand Typography */}
-      <div className="flex flex-col">
+      <div className="flex flex-col leading-none">
         <div className="flex items-center gap-1.5">
           <span
-            className={`font-black tracking-tight font-display ${textSizes[size]} ${
-              isLight ? 'text-white' : 'text-slate-900'
+            className={`font-bold tracking-tight ${textSizes[size]} ${
+              isLight ? 'text-white' : 'text-[#1E3A5F]'
             }`}
           >
             NSRIT
           </span>
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase bg-blue-600/15 text-blue-600 border border-blue-600/20">
+          <span
+            className={`px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase ${
+              isLight
+                ? 'bg-white/15 text-white border border-white/25'
+                : 'bg-[#3156A5]/10 text-[#3156A5] border border-[#3156A5]/20'
+            }`}
+          >
             EMS
           </span>
         </div>
         {showSubtitle && (
           <span
-            className={`text-[11px] font-medium tracking-tight leading-tight ${
-              isLight ? 'text-slate-300' : 'text-slate-500'
+            className={`text-[11px] font-medium mt-1 leading-tight ${
+              isLight ? 'text-white/75' : 'text-[#64748B]'
             }`}
           >
             Examination Management System

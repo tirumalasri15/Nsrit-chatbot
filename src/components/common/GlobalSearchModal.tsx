@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, X, ArrowRight, FileText, Award, HelpCircle, FileCheck, Layers } from 'lucide-react';
+import { Search, X, ArrowRight, Award, HelpCircle, FileCheck } from 'lucide-react';
 import { NSRIT_SERVICES, NSRIT_FAQS } from '../../data/servicesData';
 import { ServiceRequest, VerifiedCertificate } from '../../types';
 
@@ -10,6 +10,7 @@ interface GlobalSearchModalProps {
   certificates?: VerifiedCertificate[];
   onSelectService?: (serviceId: string) => void;
   onSelectRequest?: (requestId: string) => void;
+  onSelectCertificate?: (certNumber: string) => void;
   onSelectFaq?: (faqId: string) => void;
 }
 
@@ -20,6 +21,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   certificates = [],
   onSelectService,
   onSelectRequest,
+  onSelectCertificate,
   onSelectFaq,
 }) => {
   const [query, setQuery] = useState('');
@@ -35,11 +37,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        if (isOpen) onClose();
-        else onClose(); // parent can toggle
-      }
       if (e.key === 'Escape' && isOpen) {
         onClose();
       }
@@ -52,7 +49,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   const cleanQuery = query.toLowerCase().trim();
 
-  // Filter Services
   const matchedServices = cleanQuery
     ? NSRIT_SERVICES.filter(
         (s) =>
@@ -62,17 +58,27 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       )
     : NSRIT_SERVICES.slice(0, 4);
 
-  // Filter Requests
   const matchedRequests = cleanQuery
     ? userRequests.filter(
         (r) =>
           r.id.toLowerCase().includes(cleanQuery) ||
           r.serviceName.toLowerCase().includes(cleanQuery) ||
+          r.rollNumber.toLowerCase().includes(cleanQuery) ||
+          r.studentName.toLowerCase().includes(cleanQuery) ||
           r.status.toLowerCase().includes(cleanQuery)
-      )
+      ).slice(0, 5)
     : [];
 
-  // Filter FAQs
+  const matchedCertificates = cleanQuery
+    ? certificates.filter(
+        (c) =>
+          c.certificateNumber.toLowerCase().includes(cleanQuery) ||
+          c.studentName.toLowerCase().includes(cleanQuery) ||
+          c.rollNumber.toLowerCase().includes(cleanQuery) ||
+          c.serviceType.toLowerCase().includes(cleanQuery)
+      ).slice(0, 4)
+    : [];
+
   const matchedFaqs = cleanQuery
     ? NSRIT_FAQS.filter(
         (f) =>
@@ -83,74 +89,114 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24 bg-[#1E3A5F]/40 backdrop-blur-[2px]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="relative w-full max-w-2xl bg-white rounded-xl shadow-2xl shadow-[#1E3A5F]/15 border border-[#E5EAF1] overflow-hidden">
         {/* Search Input Bar */}
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-100 bg-slate-50/50">
-          <Search className="w-5 h-5 text-slate-400 shrink-0" />
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#E5EAF1] bg-[#F5F7FB]">
+          <Search className="w-4 h-4 text-[#64748B] shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search NSRIT examination services, request ID, certificates, FAQs..."
-            className="flex-1 bg-transparent text-sm text-slate-800 placeholder-slate-400 focus:outline-none"
+            placeholder="Search services, application IDs, certificates, or FAQs..."
+            className="flex-1 bg-transparent text-sm text-[#1F2937] placeholder-[#64748B] focus:outline-none"
           />
           {query && (
             <button
+              type="button"
               onClick={() => setQuery('')}
-              className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200"
+              className="p-1 rounded-md text-[#64748B] hover:text-[#1F2937] hover:bg-[#E5EAF1]"
+              aria-label="Clear search"
             >
               <X className="w-4 h-4" />
             </button>
           )}
-          <kbd className="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono text-slate-400 bg-slate-100 border border-slate-200 rounded">
+          <kbd className="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono text-[#64748B] bg-white border border-[#E5EAF1] rounded">
             ESC
           </kbd>
         </div>
 
         {/* Results Body */}
         <div className="max-h-[60vh] overflow-y-auto p-3 space-y-4">
-          {/* Active Requests (if any matched) */}
           {matchedRequests.length > 0 && (
             <div>
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-2">
-                Your Service Requests
+              <span className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider px-2">
+                Service Applications
               </span>
               <div className="mt-1 space-y-1">
                 {matchedRequests.map((req) => (
                   <button
                     key={req.id}
+                    type="button"
                     onClick={() => {
                       onSelectRequest?.(req.id);
                       onClose();
                     }}
-                    className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50 text-left transition-colors group"
+                    className="w-full flex items-center justify-between p-2.5 rounded-lg hover:bg-[#F5F7FB] text-left transition-colors group"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <FileCheck className="w-4 h-4 text-blue-600 shrink-0" />
-                      <div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-[#3156A5]/10 text-[#3156A5] flex items-center justify-center shrink-0">
+                        <FileCheck className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-800">{req.id}</span>
-                          <span className="text-[11px] font-medium text-slate-500">
-                            • {req.serviceName}
-                          </span>
+                          <span className="text-xs font-semibold text-[#1E3A5F] font-mono">{req.id}</span>
+                          <span className="text-[11px] text-[#64748B] truncate">• {req.serviceName}</span>
                         </div>
-                        <span className="text-[11px] text-slate-400">
-                          Status: {req.status}
+                        <span className="text-[11px] text-[#64748B]">
+                          {req.studentName} ({req.rollNumber}) • {req.status}
                         </span>
                       </div>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all" />
+                    <ArrowRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#3156A5] shrink-0" />
                   </button>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Services Section */}
+          {matchedCertificates.length > 0 && (
+            <div>
+              <span className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider px-2">
+                Issued Certificates
+              </span>
+              <div className="mt-1 space-y-1">
+                {matchedCertificates.map((cert) => (
+                  <button
+                    key={cert.certificateNumber}
+                    type="button"
+                    onClick={() => {
+                      onSelectCertificate?.(cert.certificateNumber);
+                      onClose();
+                    }}
+                    className="w-full flex items-center justify-between p-2.5 rounded-lg hover:bg-[#F5F7FB] text-left transition-colors group"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-[#16845B]/10 text-[#16845B] flex items-center justify-center shrink-0">
+                        <Award className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#1F2937] font-mono">{cert.certificateNumber}</p>
+                        <p className="text-[11px] text-[#64748B] truncate">
+                          {cert.serviceType} • {cert.studentName} ({cert.rollNumber})
+                        </p>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#16845B] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-2">
+            <span className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider px-2">
               Examination Services
             </span>
             <div className="mt-1 space-y-1">
@@ -158,59 +204,58 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 matchedServices.map((svc) => (
                   <button
                     key={svc.id}
+                    type="button"
                     onClick={() => {
                       onSelectService?.(svc.id);
                       onClose();
                     }}
-                    className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 text-left transition-colors group"
+                    className="w-full flex items-center justify-between p-2.5 rounded-lg hover:bg-[#F5F7FB] text-left transition-colors group gap-3"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-xs shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-8 rounded-lg bg-[#1E3A5F]/8 text-[#1E3A5F] flex items-center justify-center font-bold text-[10px] font-mono shrink-0">
                         {svc.code.replace('NSRIT-', '')}
                       </div>
-                      <div>
-                        <p className="text-xs font-bold text-slate-800 group-hover:text-blue-600 transition-colors">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#1F2937] group-hover:text-[#3156A5] transition-colors truncate">
                           {svc.name}
                         </p>
-                        <p className="text-[11px] text-slate-500 line-clamp-1">
-                          {svc.description}
-                        </p>
+                        <p className="text-[11px] text-[#64748B] line-clamp-1">{svc.description}</p>
                       </div>
                     </div>
-                    <span className="text-[11px] font-medium text-slate-400 shrink-0 group-hover:text-blue-600">
-                      {svc.estimatedTime}
+                    <span className="text-[11px] font-medium text-[#64748B] shrink-0">
+                      ₹{svc.fee}
                     </span>
                   </button>
                 ))
               ) : (
-                <p className="text-xs text-slate-400 p-2">No matching examination services found.</p>
+                <p className="text-xs text-[#64748B] p-2">No matching examination services found.</p>
               )}
             </div>
           </div>
 
-          {/* FAQ Answers */}
           {matchedFaqs.length > 0 && (
             <div>
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-2">
-                Knowledge Base & FAQs
+              <span className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider px-2">
+                Help Desk & FAQs
               </span>
               <div className="mt-1 space-y-1">
                 {matchedFaqs.map((faq) => (
                   <button
                     key={faq.id}
+                    type="button"
                     onClick={() => {
                       onSelectFaq?.(faq.id);
                       onClose();
                     }}
-                    className="w-full p-2.5 rounded-xl hover:bg-slate-50 text-left transition-colors group block"
+                    className="w-full p-2.5 rounded-lg hover:bg-[#F5F7FB] text-left transition-colors group block"
                   >
-                    <div className="flex items-start gap-2">
-                      <HelpCircle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                    <div className="flex items-start gap-2.5">
+                      <HelpCircle className="w-4 h-4 text-[#D99A28] mt-0.5 shrink-0" />
                       <div>
-                        <p className="text-xs font-semibold text-slate-800 group-hover:text-blue-600 transition-colors">
+                        <p className="text-xs font-semibold text-[#1F2937] group-hover:text-[#3156A5] transition-colors">
                           {faq.question}
                         </p>
-                        <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                        <p className="text-[11px] text-[#64748B] line-clamp-1 mt-0.5">
                           {faq.answer}
                         </p>
                       </div>
@@ -223,11 +268,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-          <span>Search NSRIT autonomous examination catalogs</span>
-          <div className="flex items-center gap-2">
+        <div className="px-4 py-2.5 bg-[#F5F7FB] border-t border-[#E5EAF1] flex items-center justify-between text-[11px] text-[#64748B]">
+          <span>NSRIT Autonomous Examination Cell Search</span>
+          <div className="flex items-center gap-1.5">
             <span>Press</span>
-            <kbd className="px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono text-[10px]">
+            <kbd className="px-1.5 py-0.5 bg-white border border-[#E5EAF1] rounded font-mono text-[10px]">
               ESC
             </kbd>
             <span>to close</span>

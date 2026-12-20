@@ -1,1 +1,59 @@
 @import "tailwindcss";
+
+@theme {
+  --color-navy: #1E3A5F;
+  --color-navy-dark: #152B47;
+  --color-navy-light: #274A78;
+  --color-royal: #3156A5;
+  --color-royal-hover: #27468A;
+  --color-canvas: #F5F7FB;
+  --color-surface: #FFFFFF;
+  --color-ink: #1F2937;
+  --color-muted: #64748B;
+  --color-success: #16845B;
+  --color-warning: #D99A28;
+  --color-danger: #DC5454;
+  --color-line: #E5EAF1;
+
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif-title: "Cinzel", Georgia, "Times New Roman", serif;
+}
+
+@layer base {
+  html {
+    background-color: #F5F7FB;
+    color: #1F2937;
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #F5F7FB;
+    color: #1F2937;
+    margin: 0;
+  }
+
+  ::selection {
+    background-color: #3156A5;
+    color: #FFFFFF;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+  }
+}

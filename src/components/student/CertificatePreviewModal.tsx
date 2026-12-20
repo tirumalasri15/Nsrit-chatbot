@@ -36,28 +36,31 @@ export const CertificatePreviewModal: React.FC<CertificatePreviewModalProps> = (
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-6 animate-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1E3A5F]/50 backdrop-blur-[2px] overflow-y-auto">
+      <div className="relative w-full max-w-4xl bg-white rounded-xl shadow-2xl border border-[#E5EAF1] overflow-hidden my-6">
         {/* Top Control Bar */}
-        <div className="px-6 py-3.5 bg-slate-900 text-white flex items-center justify-between no-print">
+        <div className="px-6 py-3.5 bg-[#1E3A5F] text-white flex items-center justify-between no-print">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-emerald-400" />
-            <span className="text-xs font-bold tracking-tight">
+            <ShieldCheck className="w-5 h-5 text-[#F6C453]" />
+            <span className="text-xs font-semibold tracking-tight">
               {mode === 'certificate' ? 'Official Examination Certificate' : 'Examination Service Receipt'}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handlePrint}
-              className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors"
+              className="px-3.5 py-1.5 rounded-lg bg-[#3156A5] hover:bg-[#27468A] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
               <Printer className="w-4 h-4" />
               <span>Print / Save PDF</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+              className="p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition-colors"
+              aria-label="Close"
             >
               <X className="w-5 h-5" />
             </button>
@@ -65,7 +68,7 @@ export const CertificatePreviewModal: React.FC<CertificatePreviewModalProps> = (
         </div>
 
         {/* Certificate / Receipt Canvas */}
-        <div className="p-6 sm:p-10 max-h-[80vh] overflow-y-auto bg-slate-100 flex justify-center">
+        <div className="p-6 sm:p-10 max-h-[80vh] overflow-y-auto bg-[#F5F7FB] flex justify-center">
           {mode === 'certificate' && certificate ? (
             /* ================= OFFICIAL NSRIT CERTIFICATE ================= */
             <div

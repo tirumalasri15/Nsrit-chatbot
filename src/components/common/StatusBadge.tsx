@@ -5,7 +5,7 @@ import {
   Search,
   AlertTriangle,
   CheckCircle2,
-  Cpu,
+  Printer,
   PackageCheck,
   CheckCheck,
   XCircle,
@@ -26,57 +26,57 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
     switch (st) {
       case 'Submitted':
         return {
-          bg: 'bg-sky-50 text-sky-700 border-sky-200',
+          bg: 'bg-[#3156A5]/8 text-[#3156A5] border-[#3156A5]/20',
           icon: Clock,
-          dot: 'bg-sky-500',
+          dot: 'bg-[#3156A5]',
         };
       case 'Under Verification':
         return {
-          bg: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+          bg: 'bg-[#1E3A5F]/8 text-[#1E3A5F] border-[#1E3A5F]/20',
           icon: Search,
-          dot: 'bg-indigo-500',
+          dot: 'bg-[#1E3A5F]',
         };
       case 'Documents Required':
         return {
-          bg: 'bg-amber-50 text-amber-800 border-amber-300',
+          bg: 'bg-[#D99A28]/12 text-[#9A670E] border-[#D99A28]/35',
           icon: AlertTriangle,
-          dot: 'bg-amber-500 animate-pulse',
+          dot: 'bg-[#D99A28]',
         };
       case 'Approved':
         return {
-          bg: 'bg-blue-50 text-blue-700 border-blue-200',
+          bg: 'bg-[#3156A5]/10 text-[#1E3A5F] border-[#3156A5]/25',
           icon: CheckCircle2,
-          dot: 'bg-blue-500',
+          dot: 'bg-[#3156A5]',
         };
       case 'Processing':
         return {
-          bg: 'bg-purple-50 text-purple-700 border-purple-200',
-          icon: Cpu,
-          dot: 'bg-purple-500',
+          bg: 'bg-[#EEF2F8] text-[#1E3A5F] border-[#CBD5E1]',
+          icon: Printer,
+          dot: 'bg-[#3156A5]',
         };
       case 'Ready':
         return {
-          bg: 'bg-emerald-50 text-emerald-700 border-emerald-300 font-semibold',
+          bg: 'bg-[#16845B]/10 text-[#16845B] border-[#16845B]/25 font-semibold',
           icon: PackageCheck,
-          dot: 'bg-emerald-500 animate-pulse',
+          dot: 'bg-[#16845B]',
         };
       case 'Completed':
         return {
-          bg: 'bg-slate-100 text-slate-800 border-slate-300',
+          bg: 'bg-[#16845B]/8 text-[#126B4A] border-[#16845B]/20',
           icon: CheckCheck,
-          dot: 'bg-slate-600',
+          dot: 'bg-[#16845B]',
         };
       case 'Rejected':
         return {
-          bg: 'bg-rose-50 text-rose-700 border-rose-200',
+          bg: 'bg-[#DC5454]/10 text-[#B83B3B] border-[#DC5454]/25',
           icon: XCircle,
-          dot: 'bg-rose-500',
+          dot: 'bg-[#DC5454]',
         };
       default:
         return {
-          bg: 'bg-gray-100 text-gray-700 border-gray-200',
+          bg: 'bg-[#F5F7FB] text-[#64748B] border-[#E5EAF1]',
           icon: Clock,
-          dot: 'bg-gray-500',
+          dot: 'bg-[#64748B]',
         };
     }
   };
@@ -87,7 +87,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   const sizeClasses = {
     sm: 'text-[11px] px-2 py-0.5 gap-1',
     md: 'text-xs px-2.5 py-1 gap-1.5',
-    lg: 'text-sm px-3.5 py-1.5 gap-2',
+    lg: 'text-xs px-3 py-1.5 gap-2',
   };
 
   const iconSizes = {
@@ -98,9 +98,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center rounded-full font-medium border shadow-xs select-none ${config.bg} ${sizeClasses[size]}`}
+      className={`inline-flex items-center rounded-full font-medium border whitespace-nowrap select-none ${config.bg} ${sizeClasses[size]}`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full ${config.dot}`} />
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${config.dot}`} />
       {showIcon && <Icon className={`${iconSizes[size]} shrink-0`} />}
       <span>{status}</span>
     </span>

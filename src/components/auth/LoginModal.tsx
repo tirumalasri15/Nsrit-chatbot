@@ -3,33 +3,42 @@ import {
   X,
   GraduationCap,
   ShieldCheck,
+  UserCheck,
   ArrowRight,
   User,
   KeyRound,
   AlertCircle,
+  Building2,
+  Bot,
   CheckCircle2,
-  HelpCircle,
-  Sparkles,
+  FileCheck2,
 } from 'lucide-react';
 import { NSRITLogo } from '../common/NSRITLogo';
-import { INITIAL_STUDENTS } from '../../services/store';
 
 interface LoginModalProps {
   isOpen: boolean;
   onClose: () => void;
   onLoginStudent: (rollNumber: string) => boolean;
+  onLoginStaff: () => boolean;
   onLoginAdmin: () => boolean;
+  onOpenVerify?: () => void;
+  onOpenAssistant?: () => void;
 }
 
 export const LoginModal: React.FC<LoginModalProps> = ({
   isOpen,
   onClose,
   onLoginStudent,
+  onLoginStaff,
   onLoginAdmin,
+  onOpenVerify,
+  onOpenAssistant,
 }) => {
-  const [activeTab, setActiveTab] = useState<'student' | 'admin'>('student');
+  const [activeTab, setActiveTab] = useState<'student' | 'staff' | 'admin'>('student');
   const [rollNumber, setRollNumber] = useState('22L31A0501');
   const [password, setPassword] = useState('••••••••');
+  const [staffEmail, setStaffEmail] = useState('staff@nsrit.edu.in');
+  const [staffPassword, setStaffPassword] = useState('••••••••');
   const [adminEmail, setAdminEmail] = useState('admin@nsrit.edu.in');
   const [adminPassword, setAdminPassword] = useState('••••••••');
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +54,17 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       onClose();
     } else {
       setError(`Roll number "${rollNumber}" not found. Try one of the demo roll numbers below.`);
+    }
+  };
+
+  const handleStaffSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const success = onLoginStaff();
+    if (success) {
+      onClose();
+    } else {
+      setError('Staff credentials invalid.');
     }
   };
 
@@ -67,62 +87,155 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-200">
-        {/* Modal Header */}
-        <div className="bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 p-6 text-white text-center relative">
-          <button
-            onClick={onClose}
-            className="absolute top-4 right-4 p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-          <div className="flex justify-center mb-3">
-            <NSRITLogo size="lg" variant="light" showSubtitle={false} />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#1E3A5F]/45 backdrop-blur-[2px] overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-[#E5EAF1] overflow-hidden grid grid-cols-1 md:grid-cols-12 my-4">
+        {/* Close Button */}
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute top-4 right-4 z-20 p-1.5 rounded-lg text-[#64748B] hover:text-[#1F2937] hover:bg-[#F5F7FB] transition-colors"
+          aria-label="Close sign in"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        {/* Left Branding / College Panel */}
+        <div className="md:col-span-5 bg-[#1E3A5F] text-white p-7 sm:p-8 flex flex-col justify-between relative overflow-hidden">
+          <div className="space-y-6 relative z-10">
+            <NSRITLogo size="md" variant="light" />
+
+            <div className="space-y-2.5 pt-2">
+              <h2 className="text-2xl font-bold tracking-tight leading-snug">
+                Apply for certificates online
+              </h2>
+              <p className="text-sm text-white/75 leading-relaxed">
+                Track every request from apply to collection.
+              </p>
+            </div>
+
+            {/* Subtle College Building Placeholder Card */}
+            <div className="rounded-xl bg-white/8 border border-white/15 p-4 flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-lg bg-white/12 flex items-center justify-center shrink-0 text-[#F6C453]">
+                <Building2 className="w-6 h-6" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white truncate">
+                  NSRIT Autonomous Campus
+                </p>
+                <p className="text-[11px] text-white/70 truncate">
+                  Sontyam, Visakhapatnam • Est. 2008
+                </p>
+              </div>
+            </div>
+
+            <ul className="space-y-2.5 text-xs text-white/80">
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-[#6EE7B7] shrink-0" />
+                <span>Provisional Certificate, CMM & Official Transcripts</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <FileCheck2 className="w-4 h-4 text-[#6EE7B7] shrink-0" />
+                <span>Stage-by-stage verification and dispatch tracking</span>
+              </li>
+            </ul>
           </div>
-          <h2 className="text-xl font-bold font-display tracking-tight">
-            Examination Portal Sign In
-          </h2>
-          <p className="text-xs text-blue-200/80 mt-1">
-            Nadimpalli Satyanarayana Raju Institute of Technology
-          </p>
+
+          {/* Quick Utility Links */}
+          <div className="relative z-10 pt-6 mt-6 border-t border-white/15 flex flex-wrap gap-2">
+            {onOpenVerify && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenVerify();
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#6EE7B7]" />
+                <span>Verify Certificate</span>
+              </button>
+            )}
+            {onOpenAssistant && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAssistant();
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
+              >
+                <Bot className="w-3.5 h-3.5 text-[#F6C453]" />
+                <span>EMS Assistant</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Role Tabs */}
-        <div className="flex border-b border-slate-200 bg-slate-50">
-          <button
-            onClick={() => {
-              setActiveTab('student');
-              setError(null);
-            }}
-            className={`flex-1 py-3 text-xs font-bold flex items-center justify-center gap-2 border-b-2 transition-all ${
-              activeTab === 'student'
-                ? 'border-blue-600 text-blue-700 bg-white'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <GraduationCap className="w-4 h-4" />
-            Student Login
-          </button>
-          <button
-            onClick={() => {
-              setActiveTab('admin');
-              setError(null);
-            }}
-            className={`flex-1 py-3 text-xs font-bold flex items-center justify-center gap-2 border-b-2 transition-all ${
-              activeTab === 'admin'
-                ? 'border-purple-600 text-purple-700 bg-white'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            Exam Cell Officer
-          </button>
-        </div>
+        {/* Right Login Form Panel */}
+        <div className="md:col-span-7 p-7 sm:p-8 flex flex-col justify-center relative">
+          <div className="mb-5 pr-6">
+            <h3 className="text-lg font-bold text-[#1E3A5F]">Portal Sign In</h3>
+            <p className="text-xs text-[#64748B] mt-0.5">
+              Select your role and sign in with your institutional credentials.
+            </p>
+          </div>
 
-        <div className="p-6">
+          {/* Role Tabs: Student | Staff | COE */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#F5F7FB] border border-[#E5EAF1] mb-5">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('student');
+                setError(null);
+              }}
+              className={`py-2 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                activeTab === 'student'
+                  ? 'bg-white text-[#1E3A5F] shadow-xs border border-[#E5EAF1]'
+                  : 'text-[#64748B] hover:text-[#1F2937]'
+              }`}
+            >
+              <GraduationCap className="w-4 h-4 shrink-0" />
+              <span>Student</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('staff');
+                setError(null);
+              }}
+              className={`py-2 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                activeTab === 'staff'
+                  ? 'bg-white text-[#1E3A5F] shadow-xs border border-[#E5EAF1]'
+                  : 'text-[#64748B] hover:text-[#1F2937]'
+              }`}
+            >
+              <UserCheck className="w-4 h-4 shrink-0" />
+              <span>Staff</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('admin');
+                setError(null);
+              }}
+              className={`py-2 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                activeTab === 'admin'
+                  ? 'bg-white text-[#1E3A5F] shadow-xs border border-[#E5EAF1]'
+                  : 'text-[#64748B] hover:text-[#1F2937]'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>COE</span>
+            </button>
+          </div>
+
           {error && (
-            <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-xs text-rose-700">
+            <div className="mb-4 p-3 rounded-lg bg-[#DC5454]/8 border border-[#DC5454]/25 flex items-start gap-2 text-xs text-[#B83B3B]">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
@@ -132,250 +245,242 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             <div>
               <form onSubmit={handleStudentSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Student Roll Number
+                  <label className="block text-[11px] font-semibold text-[#1F2937] uppercase tracking-wider mb-1.5">
+                    Roll Number
                   </label>
                   <div className="relative">
-                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                    <User className="w-4 h-4 text-[#64748B] absolute left-3 top-2.5" />
                     <input
                       type="text"
                       value={rollNumber}
                       onChange={(e) => setRollNumber(e.target.value.toUpperCase())}
                       placeholder="e.g. 22L31A0501"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-semibold uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                      className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-[#E5EAF1] bg-[#F5F7FB] focus:bg-white text-xs font-mono font-semibold uppercase text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#3156A5]/20 focus:border-[#3156A5]"
                       required
                     />
                   </div>
-                  <span className="text-[10px] text-slate-400 mt-1 block">
-                    Format: 10-character autonomous roll number
-                  </span>
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                      EMS Portal Password
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-[11px] font-semibold text-[#1F2937] uppercase tracking-wider">
+                      Password
                     </label>
                     <button
                       type="button"
                       onClick={() => setShowForgotModal(true)}
-                      className="text-[11px] text-blue-600 hover:underline font-medium"
+                      className="text-[11px] text-[#3156A5] hover:underline font-medium"
                     >
                       Forgot password?
                     </button>
                   </div>
                   <div className="relative">
-                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                    <KeyRound className="w-4 h-4 text-[#64748B] absolute left-3 top-2.5" />
                     <input
                       type="password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                      className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-[#E5EAF1] bg-[#F5F7FB] focus:bg-white text-xs text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#3156A5]/20 focus:border-[#3156A5]"
                       required
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-slate-600">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      defaultChecked
-                      className="rounded text-blue-600 focus:ring-blue-500 w-3.5 h-3.5"
-                    />
-                    <span>Remember this session</span>
-                  </label>
-                  <span className="text-[11px] text-slate-400">Autonomous Server</span>
-                </div>
-
                 <button
                   type="submit"
-                  className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold text-xs shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 transition-all"
+                  className="w-full py-2.5 px-4 rounded-lg bg-[#3156A5] hover:bg-[#27468A] text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors shadow-xs"
                 >
                   <span>Sign In as Student</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
 
-              {/* Demo Accounts Quick Select */}
-              <div className="mt-5 pt-4 border-t border-slate-100">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-amber-500" />
-                    Instant Demo Students
-                  </span>
-                  <span className="text-[10px] text-blue-600 font-medium">Click to test</span>
-                </div>
-
+              {/* Demo Student Quick Select */}
+              <div className="mt-5 pt-4 border-t border-[#E5EAF1]">
+                <span className="text-[10px] font-semibold text-[#64748B] uppercase tracking-wider block mb-2">
+                  Demo Student Accounts
+                </span>
                 <div className="space-y-1.5">
-                  <button
-                    onClick={() => handleSelectDemoStudent('22L31A0501')}
-                    className="w-full p-2 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 text-left transition-colors flex items-center justify-between group"
-                  >
-                    <div>
-                      <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700">
-                        K. Sai Kiran
-                      </span>
-                      <span className="text-[10px] text-slate-500 ml-1.5 font-mono">
-                        (22L31A0501 - CSE)
-                      </span>
-                      <p className="text-[10px] text-emerald-600 font-medium">
-                        Ready PC & Processing Transcript
-                      </p>
-                    </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-700 group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                      Select
-                    </span>
-                  </button>
-
-                  <button
-                    onClick={() => handleSelectDemoStudent('22L31A0412')}
-                    className="w-full p-2 rounded-xl bg-slate-50 hover:bg-amber-50 border border-slate-200 text-left transition-colors flex items-center justify-between group"
-                  >
-                    <div>
-                      <span className="text-xs font-bold text-slate-800 group-hover:text-amber-700">
-                        P. Ananya
-                      </span>
-                      <span className="text-[10px] text-slate-500 ml-1.5 font-mono">
-                        (22L31A0412 - ECE)
-                      </span>
-                      <p className="text-[10px] text-amber-600 font-medium">
-                        Action Required (Documents Required)
-                      </p>
-                    </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 group-hover:bg-amber-600 group-hover:text-white transition-colors">
-                      Select
-                    </span>
-                  </button>
-
-                  <button
-                    onClick={() => handleSelectDemoStudent('21L31A1208')}
-                    className="w-full p-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-left transition-colors flex items-center justify-between group"
-                  >
-                    <div>
-                      <span className="text-xs font-bold text-slate-800">V. Rakesh</span>
-                      <span className="text-[10px] text-slate-500 ml-1.5 font-mono">
-                        (21L31A1208 - IT)
-                      </span>
-                      <p className="text-[10px] text-slate-500 font-medium">
-                        Graduated Alumnus (Completed CMM & PC)
-                      </p>
-                    </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700 group-hover:bg-slate-700 group-hover:text-white transition-colors">
-                      Select
-                    </span>
-                  </button>
+                  {[
+                    { roll: '22L31A0501', name: 'K. Sai Kiran', meta: 'CSE • Ready PC & Processing Transcript' },
+                    { roll: '22L31A0412', name: 'P. Ananya', meta: 'ECE • Documents Required Action' },
+                    { roll: '21L31A1208', name: 'V. Rakesh', meta: 'IT • Graduated Alumnus' },
+                  ].map((s) => (
+                    <button
+                      key={s.roll}
+                      type="button"
+                      onClick={() => handleSelectDemoStudent(s.roll)}
+                      className="w-full px-3 py-2 rounded-lg bg-[#F5F7FB] hover:bg-[#EEF2F8] border border-[#E5EAF1] text-left flex items-center justify-between gap-2 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-xs font-semibold text-[#1F2937]">{s.name}</span>
+                        <span className="text-[11px] font-mono text-[#3156A5] ml-1.5">{s.roll}</span>
+                        <p className="text-[10px] text-[#64748B] truncate">{s.meta}</p>
+                      </div>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
-          ) : (
+          ) : activeTab === 'staff' ? (
             <div>
-              <form onSubmit={handleAdminSubmit} className="space-y-4">
-                <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-900 flex items-start gap-2">
-                  <ShieldCheck className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold">Authorized Officer Access Only</span>
-                    <p className="text-[11px] text-purple-700 mt-0.5">
-                      Controller of Examinations & Examination Cell Verifying Officers
-                    </p>
-                  </div>
+              <form onSubmit={handleStaffSubmit} className="space-y-4">
+                <div className="p-3 rounded-lg bg-[#F5F7FB] border border-[#E5EAF1] text-xs text-[#475569] flex items-start gap-2.5">
+                  <UserCheck className="w-4 h-4 text-[#3156A5] shrink-0 mt-0.5" />
+                  <span>
+                    Examination Cell verification staff access for reviewing applications and verifying supporting documents.
+                  </span>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Institutional Email / Employee ID
+                  <label className="block text-[11px] font-semibold text-[#1F2937] uppercase tracking-wider mb-1.5">
+                    Staff Email / ID
                   </label>
                   <input
                     type="text"
-                    value={adminEmail}
-                    onChange={(e) => setAdminEmail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-600/20 focus:border-purple-600"
+                    value={staffEmail}
+                    onChange={(e) => setStaffEmail(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5EAF1] bg-[#F5F7FB] focus:bg-white text-xs text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#3156A5]/20 focus:border-[#3156A5]"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Secure Password
+                  <label className="block text-[11px] font-semibold text-[#1F2937] uppercase tracking-wider mb-1.5">
+                    Password
                   </label>
                   <input
                     type="password"
-                    value={adminPassword}
-                    onChange={(e) => setAdminPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-600/20 focus:border-purple-600"
+                    value={staffPassword}
+                    onChange={(e) => setStaffPassword(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5EAF1] bg-[#F5F7FB] focus:bg-white text-xs text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#3156A5]/20 focus:border-[#3156A5]"
                     required
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 px-4 rounded-xl bg-purple-700 hover:bg-purple-800 active:scale-[0.99] text-white font-bold text-xs shadow-md shadow-purple-700/20 flex items-center justify-center gap-2 transition-all"
+                  className="w-full py-2.5 px-4 rounded-lg bg-[#3156A5] hover:bg-[#27468A] text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
                 >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Access Examination Cell Console</span>
+                  <UserCheck className="w-4 h-4" />
+                  <span>Sign In as Staff</span>
                 </button>
               </form>
 
-              <div className="mt-5 pt-4 border-t border-slate-100 text-center">
+              <div className="mt-5 pt-4 border-t border-[#E5EAF1]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onLoginStaff();
+                    onClose();
+                  }}
+                  className="w-full py-2 px-3 rounded-lg bg-[#F5F7FB] hover:bg-[#EEF2F8] border border-[#E5EAF1] text-[#1E3A5F] text-xs font-semibold transition-colors"
+                >
+                  Demo Session: Verifying Officer (M. Lakshmi)
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <form onSubmit={handleAdminSubmit} className="space-y-4">
+                <div className="p-3 rounded-lg bg-[#F5F7FB] border border-[#E5EAF1] text-xs text-[#475569] flex items-start gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-[#1E3A5F] shrink-0 mt-0.5" />
+                  <span>
+                    Authorized access for the Controller of Examinations and Examination Cell officers.
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#1F2937] uppercase tracking-wider mb-1.5">
+                    Institutional Email
+                  </label>
+                  <input
+                    type="text"
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5EAF1] bg-[#F5F7FB] focus:bg-white text-xs text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#3156A5]/20 focus:border-[#3156A5]"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#1F2937] uppercase tracking-wider mb-1.5">
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5EAF1] bg-[#F5F7FB] focus:bg-white text-xs text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#3156A5]/20 focus:border-[#3156A5]"
+                    required
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 px-4 rounded-lg bg-[#1E3A5F] hover:bg-[#152B47] text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Sign In to COE Portal</span>
+                </button>
+              </form>
+
+              <div className="mt-5 pt-4 border-t border-[#E5EAF1]">
                 <button
                   type="button"
                   onClick={() => {
                     onLoginAdmin();
                     onClose();
                   }}
-                  className="w-full py-2 px-3 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
+                  className="w-full py-2 px-3 rounded-lg bg-[#F5F7FB] hover:bg-[#EEF2F8] border border-[#E5EAF1] text-[#1E3A5F] text-xs font-semibold transition-colors"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                  <span>One-Click Login as Controller of Examinations</span>
+                  Quick Demo: Controller of Examinations
                 </button>
               </div>
             </div>
           )}
-        </div>
 
-        {/* Forgot Password Modal */}
-        {showForgotModal && (
-          <div className="absolute inset-0 z-20 bg-white p-6 flex flex-col justify-between animate-in fade-in">
-            <div>
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h3 className="text-sm font-bold text-slate-800">Password Reset Assistance</h3>
-                <button
-                  onClick={() => setShowForgotModal(false)}
-                  className="p-1 rounded-md text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="mt-4 space-y-3 text-xs text-slate-600 leading-relaxed">
-                <p>
-                  To reset your student EMS password, please follow the institutional protocol:
-                </p>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <p className="font-semibold text-slate-800">Option 1: In-Person Verification</p>
-                  <p className="text-[11px] text-slate-600">
-                    Visit Room 104, Administrative Block (Examination Cell) with your College ID card.
-                  </p>
+          {/* Forgot Password Overlay */}
+          {showForgotModal && (
+            <div className="absolute inset-0 z-20 bg-white p-7 sm:p-8 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between pb-3 border-b border-[#E5EAF1]">
+                  <h3 className="text-sm font-bold text-[#1E3A5F]">Password Reset Assistance</h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowForgotModal(false)}
+                    className="p-1 rounded-md text-[#64748B] hover:bg-[#F5F7FB]"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <p className="font-semibold text-slate-800">Option 2: Institutional Email</p>
-                  <p className="text-[11px] text-slate-600">
-                    Send an email from your official domain address (
-                    <code className="text-blue-600 font-mono">@nsrit.edu.in</code>) to{' '}
-                    <strong className="text-slate-800">examcell@nsrit.edu.in</strong> with your roll
-                    number and full name.
-                  </p>
+                <div className="mt-4 space-y-3 text-xs text-[#475569] leading-relaxed">
+                  <p>To reset your student EMS password, follow either option below:</p>
+                  <div className="p-3.5 rounded-lg bg-[#F5F7FB] border border-[#E5EAF1]">
+                    <p className="font-semibold text-[#1E3A5F]">Option 1: Examination Cell Counter</p>
+                    <p className="mt-1">Visit Room 104, Administrative Block with your College ID card.</p>
+                  </div>
+                  <div className="p-3.5 rounded-lg bg-[#F5F7FB] border border-[#E5EAF1]">
+                    <p className="font-semibold text-[#1E3A5F]">Option 2: Institutional Email</p>
+                    <p className="mt-1">
+                      Email <strong className="text-[#1F2937]">examcell@nsrit.edu.in</strong> from your{' '}
+                      <code className="font-mono text-[#3156A5]">@nsrit.edu.in</code> account with your roll number.
+                    </p>
+                  </div>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowForgotModal(false)}
+                className="w-full py-2.5 rounded-lg bg-[#1E3A5F] hover:bg-[#152B47] text-white font-semibold text-xs"
+              >
+                Back to Sign In
+              </button>
             </div>
-            <button
-              onClick={() => setShowForgotModal(false)}
-              className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs"
-            >
-              Back to Sign In
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );
