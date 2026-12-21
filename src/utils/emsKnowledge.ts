@@ -1,5 +1,5 @@
 import { NoticeItem, ServiceRequest, StudentProfile } from '../types';
-import { NSRIT_SERVICES } from '../data/servicesData';
+import { NSRIT_SERVICES } from '../data/servicesData.js';
 
 export interface BranchStats {
   branchCode: string;

@@ -171,11 +171,16 @@ export const RoleLoginPage: React.FC<RoleLoginPageProps> = ({ role }) => {
           Authorization: `Bearer ${signInData.session.access_token}`,
         },
       });
-      const meData = await meRes.json().catch(() => ({}));
+      const contentType = meRes.headers.get('content-type') || '';
+      const meData = contentType.includes('application/json')
+        ? await meRes.json().catch(() => ({}))
+        : {};
 
       if (!meRes.ok) {
         await supabase.auth.signOut().catch(() => {});
-        if (meRes.status === 403 && String(meData.error || '').toLowerCase().includes('inactive')) {
+        if (!contentType.includes('application/json')) {
+          setError('Authentication API (/api/auth/me) is unreachable. Check serverless API deployment.');
+        } else if (meRes.status === 403 && String(meData.error || '').toLowerCase().includes('inactive')) {
           setError('Your account has been deactivated. Contact the NSRIT Examination Cell.');
         } else {
           setError(meData.error || 'Unable to verify your account profile.');
