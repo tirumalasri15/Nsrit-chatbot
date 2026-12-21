@@ -12,6 +12,7 @@ import {
 } from "./src/utils/emsKnowledge.js";
 import type { NoticeItem, StudentProfile } from "./src/types.js";
 
+dotenv.config({ path: ".env.local" });
 dotenv.config();
 
 export type AppRole = "student" | "staff" | "coe";
@@ -155,6 +156,7 @@ export function createApiApp(): express.Express {
       status: "ok",
       service: "NSRIT Examination Management System (EMS)",
       authConfigured: Boolean(getSupabaseAdmin()),
+      aiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       timestamp: new Date().toISOString(),
     });
   });
@@ -344,7 +346,7 @@ export function createApiApp(): express.Express {
       }
       const allStudents = Array.from(studentMap.values());
 
-      const apiKey = process.env.GEMINI_API_KEY;
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
       if (!apiKey) {
         return res.json({
           reply: answerQueryDeterministically(
@@ -354,6 +356,7 @@ export function createApiApp(): express.Express {
             studentContext,
             studentContext?.requests || []
           ),
+          source: "fallback",
         });
       }
 
@@ -454,13 +457,15 @@ RULES:
       const candidateModels = [
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite-preview",
+        "gemini-3.1-flash-lite",
       ];
 
       let replyText = "";
+      let usedModel = "";
 
       for (const modelName of candidateModels) {
         try {
-          const timeoutMs = 8000;
+          const timeoutMs = 20000;
           const response = await Promise.race([
             ai.models.generateContent({
               model: modelName,
@@ -478,6 +483,7 @@ RULES:
           const finishReason = response.candidates?.[0]?.finishReason;
           if (response.text && finishReason !== "MAX_TOKENS") {
             replyText = response.text.trim();
+            usedModel = modelName;
             break;
           }
           console.warn(`Model ${modelName} returned incomplete output (finishReason=${finishReason}), trying fallback.`);
@@ -495,9 +501,10 @@ RULES:
           studentContext,
           studentContext?.requests || []
         );
+        return res.json({ reply: replyText, source: "fallback" });
       }
 
-      return res.json({ reply: replyText });
+      return res.json({ reply: replyText, source: "gemini", model: usedModel });
     } catch (err: any) {
       console.warn("Gemini API Error caught, using deterministic database response:", err.message || err);
       const fallbackReply = answerQueryDeterministically(

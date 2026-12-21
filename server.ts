@@ -24,7 +24,8 @@ async function startServer() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`NSRIT EMS Server running on http://0.0.0.0:${PORT}`);
+    const aiReady = Boolean(process.env.GEMINI_API_KEY?.trim());
+    console.log(`NSRIT EMS Server running on http://0.0.0.0:${PORT} (aiConfigured=${aiReady})`);
   });
 }
 
