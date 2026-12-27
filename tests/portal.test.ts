@@ -90,6 +90,8 @@ function createInMemorySupabase() {
     announcements: [],
     circular_reads: [],
     documents_text: [],
+    chat_conversations: [],
+    chat_messages: [],
     notifications: [],
     push_subscriptions: [],
     notification_deliveries: [],
@@ -828,6 +830,135 @@ describe("NSRIT EMS Portal API, Security, Circulars & Notifications", () => {
       const chatJson = await chatRes.json();
       expect(chatJson.reply).not.toContain("Spoofed");
     } finally {
+      if (origKey !== undefined) process.env.GEMINI_API_KEY = origKey;
+    }
+  });
+
+  it("saves persistent per-user chat history, supports New Chat, and blocks cross-user access", async () => {
+    const origKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    // Override UUID generation for chat_conversations so UUID validation passes
+    const origInsert = mockDb.from;
+    let uuidSeq = 1;
+    mockDb.from = ((table: string) => {
+      const builder = origInsert(table);
+      if (table === "chat_conversations") {
+        const origInsertFn = builder.insert.bind(builder);
+        builder.insert = (payload: any) => {
+          const rows = Array.isArray(payload) ? payload : [payload];
+          const withUuid = rows.map((r) => ({
+            ...r,
+            id: r.id || `00000000-0000-4000-8000-${String(uuidSeq++).padStart(12, "0")}`,
+          }));
+          return origInsertFn(Array.isArray(payload) ? withUuid : withUuid[0]);
+        };
+      }
+      return builder;
+    }) as any;
+
+    try {
+      // 1. Unauthenticated requests blocked
+      expect((await fetch(`${baseUrl}/api/chat/conversations`)).status).toBe(401);
+      expect(
+        (await fetch(`${baseUrl}/api/chat/conversations/00000000-0000-4000-8000-000000000001/messages`)).status
+      ).toBe(401);
+
+      // 2. First message from Student A auto-creates a conversation with title & saves both turns
+      const firstRes = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer tok-stu-a",
+        },
+        body: JSON.stringify({
+          message: "What is the Provisional Certificate fee?",
+          history: [],
+        }),
+      });
+      expect(firstRes.status).toBe(200);
+      const firstJson = await firstRes.json();
+      expect(firstJson.conversationId).toBeTruthy();
+      expect(firstJson.conversation.title).toContain("Provisional Certificate");
+      const conv1Id = firstJson.conversationId;
+
+      // 3. Follow-up appends to the SAME conversation
+      const followRes = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer tok-stu-a",
+        },
+        body: JSON.stringify({
+          message: "How long does it take?",
+          conversationId: conv1Id,
+          history: [{ role: "user", text: "What is the Provisional Certificate fee?" }],
+        }),
+      });
+      expect(followRes.status).toBe(200);
+      const followJson = await followRes.json();
+      expect(followJson.conversationId).toBe(conv1Id);
+
+      // 4. Starting a New Chat (no conversationId) creates a second conversation without overwriting the first
+      const secondRes = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer tok-stu-a",
+        },
+        body: JSON.stringify({
+          message: "Tell me about Bonafide certificate",
+          history: [],
+        }),
+      });
+      expect(secondRes.status).toBe(200);
+      const secondJson = await secondRes.json();
+      expect(secondJson.conversationId).not.toBe(conv1Id);
+
+      // 5. Student A lists both conversations and reads all 4 messages of conv1
+      const listA = await (
+        await fetch(`${baseUrl}/api/chat/conversations`, {
+          headers: { Authorization: "Bearer tok-stu-a" },
+        })
+      ).json();
+      expect(listA.conversations).toHaveLength(2);
+
+      const msgsA = await (
+        await fetch(`${baseUrl}/api/chat/conversations/${conv1Id}/messages`, {
+          headers: { Authorization: "Bearer tok-stu-a" },
+        })
+      ).json();
+      expect(msgsA.messages).toHaveLength(4);
+      expect(msgsA.messages[0].role).toBe("user");
+      expect(msgsA.messages[1].role).toBe("assistant");
+      expect(msgsA.messages[2].text).toBe("How long does it take?");
+
+      // 6. Student B CANNOT list, read, or append to Student A's conversations
+      const listB = await (
+        await fetch(`${baseUrl}/api/chat/conversations`, {
+          headers: { Authorization: "Bearer tok-stu-b" },
+        })
+      ).json();
+      expect(listB.conversations).toHaveLength(0);
+
+      const readB = await fetch(`${baseUrl}/api/chat/conversations/${conv1Id}/messages`, {
+        headers: { Authorization: "Bearer tok-stu-b" },
+      });
+      expect(readB.status).toBe(404);
+
+      const appendB = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer tok-stu-b",
+        },
+        body: JSON.stringify({
+          message: "Trying to hijack Student A chat",
+          conversationId: conv1Id,
+        }),
+      });
+      expect(appendB.status).toBe(404);
+    } finally {
+      mockDb.from = origInsert;
       if (origKey !== undefined) process.env.GEMINI_API_KEY = origKey;
     }
   });

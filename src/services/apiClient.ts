@@ -2,6 +2,8 @@ import { supabase } from './supabaseClient';
 import type {
   AuditLogItem,
   BranchItem,
+  ChatConversation,
+  ChatMessage,
   CircularReader,
   CircularRecord,
   NotificationRecord,
@@ -330,5 +332,18 @@ export const apiClient = {
       body: JSON.stringify(updates),
     });
     triggerPortalRefresh();
+  },
+
+  // Persistent Chat History (authenticated per-user via server)
+  async fetchChatConversations(): Promise<{ conversations: ChatConversation[] }> {
+    return apiFetch<{ conversations: ChatConversation[] }>('/api/chat/conversations');
+  },
+
+  async fetchChatConversationMessages(
+    conversationId: string
+  ): Promise<{ conversation: ChatConversation; messages: ChatMessage[] }> {
+    return apiFetch<{ conversation: ChatConversation; messages: ChatMessage[] }>(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`
+    );
   },
 };

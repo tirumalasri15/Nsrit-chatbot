@@ -1,8 +1,15 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Bot, X, Send, RefreshCcw, User } from 'lucide-react';
-import { StudentProfile, ServiceRequest, ChatMessage, NoticeItem } from '../../types';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { Bot, X, Send, RefreshCcw, User, Plus, MessageSquare, History } from 'lucide-react';
+import {
+  StudentProfile,
+  ServiceRequest,
+  ChatMessage,
+  ChatConversation,
+  NoticeItem,
+} from '../../types';
 import { answerQueryDeterministically } from '../../utils/emsKnowledge';
 import { deleteChatHistory, getChatStorageKey, useAuth } from '../../context/AuthContext';
+import { apiClient } from '../../services/apiClient';
 
 interface ChatbotDrawerProps {
   isOpen: boolean;
@@ -73,6 +80,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   const { session, profile } = useAuth();
   const userRole = profile?.role ?? null;
   const userId = profile?.id ?? null;
+  const accessToken = session?.access_token ?? null;
+  const isAuthenticated = Boolean(userId && userRole && accessToken);
   const isStaffOrCoe = userRole === 'staff' || userRole === 'coe';
   const isStudent = userRole === 'student';
 
@@ -93,6 +102,13 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     messages: loadChatMessages(chatStorageKey, welcomeName),
   }));
 
+  // Persistent per-user Supabase chat history state
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [isLoadingConversation, setIsLoadingConversation] = useState(false);
+  const [showMobileHistory, setShowMobileHistory] = useState(false);
+
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [, setErrorMsg] = useState<string | null>(null);
@@ -100,10 +116,39 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeChatKeyRef = useRef<string>(chatStorageKey);
+  const activeConversationIdRef = useRef<string | null>(null);
+  const historyLoadSeqRef = useRef(0);
+  const conversationLoadSeqRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversationId;
+  }, [activeConversationId]);
 
   const messages =
     chatState.key === chatStorageKey ? chatState.messages : [createWelcomeMessage(welcomeName)];
+
+  const refreshConversations = useCallback(async () => {
+    if (!isAuthenticated) {
+      setConversations([]);
+      setIsLoadingHistory(false);
+      return;
+    }
+    const requestKey = activeChatKeyRef.current;
+    const seq = ++historyLoadSeqRef.current;
+    setIsLoadingHistory(true);
+    try {
+      const res = await apiClient.fetchChatConversations();
+      if (activeChatKeyRef.current !== requestKey || historyLoadSeqRef.current !== seq) return;
+      setConversations(res.conversations || []);
+    } catch {
+      if (activeChatKeyRef.current !== requestKey || historyLoadSeqRef.current !== seq) return;
+    } finally {
+      if (activeChatKeyRef.current === requestKey && historyLoadSeqRef.current === seq) {
+        setIsLoadingHistory(false);
+      }
+    }
+  }, [isAuthenticated]);
 
   // On logout, login, or user/role switch: abort in-flight request, clear in-memory chat, and load only this key's history.
   useEffect(() => {
@@ -111,7 +156,15 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     if (prevKey !== chatStorageKey) {
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
+      historyLoadSeqRef.current += 1;
+      conversationLoadSeqRef.current += 1;
       activeChatKeyRef.current = chatStorageKey;
+      activeConversationIdRef.current = null;
+      setConversations([]);
+      setActiveConversationId(null);
+      setIsLoadingHistory(false);
+      setIsLoadingConversation(false);
+      setShowMobileHistory(false);
       setInput('');
       setIsLoading(false);
       setErrorMsg(null);
@@ -121,6 +174,16 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       });
     }
   }, [chatStorageKey, welcomeName]);
+
+  // Load saved conversations from Supabase when authenticated and drawer opens / user switches.
+  useEffect(() => {
+    if (isAuthenticated && isOpen) {
+      refreshConversations();
+    } else if (!isAuthenticated) {
+      setConversations([]);
+      setActiveConversationId(null);
+    }
+  }, [isAuthenticated, isOpen, chatStorageKey, refreshConversations]);
 
   // Persist messages strictly under the matching user/role key.
   useEffect(() => {
@@ -172,11 +235,67 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           'What documents are needed for 7th Sem Regular?',
         ];
 
+  const handleNewChat = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    conversationLoadSeqRef.current += 1;
+    activeConversationIdRef.current = null;
+    setActiveConversationId(null);
+    setIsLoadingConversation(false);
+    setIsLoading(false);
+    setErrorMsg(null);
+    setInput('');
+    setShowMobileHistory(false);
+    deleteChatHistory(chatStorageKey);
+    setChatState({
+      key: chatStorageKey,
+      messages: [createWelcomeMessage(welcomeName, `welcome-${Date.now()}`)],
+    });
+    setTimeout(() => inputRef.current?.focus(), 50);
+  };
+
+  const handleSelectConversation = async (conversation: ChatConversation) => {
+    if (!isAuthenticated) return;
+    if (activeConversationIdRef.current === conversation.id && !isLoadingConversation) {
+      setShowMobileHistory(false);
+      return;
+    }
+
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    const requestKey = activeChatKeyRef.current;
+    const seq = ++conversationLoadSeqRef.current;
+    setIsLoading(false);
+    setErrorMsg(null);
+    setIsLoadingConversation(true);
+    activeConversationIdRef.current = conversation.id;
+    setActiveConversationId(conversation.id);
+    setShowMobileHistory(false);
+
+    try {
+      const res = await apiClient.fetchChatConversationMessages(conversation.id);
+      if (activeChatKeyRef.current !== requestKey || conversationLoadSeqRef.current !== seq) return;
+      const loadedMessages =
+        res.messages && res.messages.length > 0
+          ? res.messages
+          : [createWelcomeMessage(welcomeName)];
+      setChatState({ key: requestKey, messages: loadedMessages });
+    } catch (err: any) {
+      if (activeChatKeyRef.current !== requestKey || conversationLoadSeqRef.current !== seq) return;
+      console.warn('Failed to load conversation messages:', err);
+    } finally {
+      if (activeChatKeyRef.current === requestKey && conversationLoadSeqRef.current === seq) {
+        setIsLoadingConversation(false);
+      }
+    }
+  };
+
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || input).trim();
-    if (!text || isLoading) return;
+    if (!text || isLoading || isLoadingConversation) return;
 
     const requestKey = activeChatKeyRef.current;
+    const requestConversationId = activeConversationIdRef.current;
     const currentMessages = chatState.key === requestKey ? chatState.messages : [];
     const currentHistory = currentMessages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
@@ -207,7 +326,6 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      const accessToken = session?.access_token;
       if (accessToken) {
         headers.Authorization = `Bearer ${accessToken}`;
       }
@@ -220,6 +338,9 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         body: JSON.stringify({
           message: text,
           history: currentHistory,
+          ...(isAuthenticated && requestConversationId
+            ? { conversationId: requestConversationId }
+            : {}),
         }),
       });
 
@@ -232,6 +353,16 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 
       const data = await res.json();
       if (activeChatKeyRef.current !== requestKey || controller.signal.aborted) return;
+
+      // Update saved conversation metadata immediately so new chats appear at top of sidebar
+      if (isAuthenticated && data.conversation && data.conversation.id) {
+        const savedConv = data.conversation as ChatConversation;
+        if (activeConversationIdRef.current === requestConversationId) {
+          activeConversationIdRef.current = savedConv.id;
+          setActiveConversationId(savedConv.id);
+        }
+        setConversations((prev) => [savedConv, ...prev.filter((c) => c.id !== savedConv.id)]);
+      }
 
       const botMsg: ChatMessage = {
         id: `bot-${Date.now()}`,
@@ -285,6 +416,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   const handleClearChat = () => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    conversationLoadSeqRef.current += 1;
+    activeConversationIdRef.current = null;
+    setActiveConversationId(null);
+    setIsLoadingConversation(false);
     setIsLoading(false);
     setErrorMsg(null);
     deleteChatHistory(chatStorageKey);
@@ -307,10 +442,73 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       }}
     >
       <div
-        className="w-full sm:w-[440px] h-full bg-white shadow-2xl flex flex-col border-l border-[#E5EAF1]"
+        className={`w-full ${
+          isAuthenticated ? 'sm:w-[660px]' : 'sm:w-[440px]'
+        } h-full bg-white shadow-2xl flex border-l border-[#E5EAF1] relative`}
         role="dialog"
         aria-label="EMS Assistant Chat"
       >
+        {/* Left Chat History Sidebar (logged-in users only) */}
+        {isAuthenticated && (
+          <aside
+            className={`${
+              showMobileHistory ? 'flex absolute inset-y-0 left-0 z-20 shadow-xl' : 'hidden sm:flex'
+            } w-[220px] shrink-0 bg-[#F5F7FB] border-r border-[#E5EAF1] flex-col`}
+            aria-label="Chat history"
+          >
+            <div className="p-3 border-b border-[#E5EAF1] bg-white shrink-0">
+              <button
+                type="button"
+                onClick={handleNewChat}
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#3156A5] hover:bg-[#27468A] text-white text-xs font-semibold transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Chat</span>
+              </button>
+            </div>
+
+            <div className="px-3 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#64748B] shrink-0">
+              Chat History
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-1">
+              {isLoadingHistory && conversations.length === 0 ? (
+                <p className="px-2 py-3 text-[11px] text-[#64748B]">Loading...</p>
+              ) : conversations.length === 0 ? (
+                <p className="px-2 py-3 text-[11px] text-[#64748B]">
+                  No saved chats yet.
+                </p>
+              ) : (
+                conversations.map((conv) => {
+                  const isActive = conv.id === activeConversationId;
+                  return (
+                    <button
+                      key={conv.id}
+                      type="button"
+                      onClick={() => handleSelectConversation(conv)}
+                      title={conv.title}
+                      className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors border ${
+                        isActive
+                          ? 'bg-white text-[#1E3A5F] font-semibold border-[#E5EAF1] shadow-[0_1px_2px_rgba(30,58,95,0.05)]'
+                          : 'bg-transparent text-[#1F2937] border-transparent hover:bg-white/80 hover:border-[#E5EAF1]'
+                      }`}
+                    >
+                      <MessageSquare
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isActive ? 'text-[#3156A5]' : 'text-[#64748B]'
+                        }`}
+                      />
+                      <span className="truncate flex-1">{conv.title}</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        )}
+
+        {/* Main Chat Pane (existing design preserved) */}
+        <div className="flex-1 min-w-0 h-full flex flex-col bg-white">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3.5 bg-[#1E3A5F] text-white shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -332,6 +530,17 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => setShowMobileHistory((prev) => !prev)}
+                className="sm:hidden p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition-colors"
+                title="Chat history"
+                aria-label="Toggle chat history"
+              >
+                <History className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={handleClearChat}
@@ -368,6 +577,11 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#F5F7FB]">
+          {isLoadingConversation && (
+            <div className="text-center text-[11px] text-[#64748B] py-4">
+              Loading conversation...
+            </div>
+          )}
           {messages.map((msg) => {
             const isBot = msg.role === 'assistant';
             return (
@@ -536,6 +750,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             <span>NSRIT EMS Assistant</span>
             <span>Room 104 • examcell@nsrit.edu.in</span>
           </div>
+        </div>
         </div>
       </div>
     </div>

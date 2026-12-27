@@ -235,6 +235,15 @@ export interface ChatMessage {
   timestamp: string;
 }
 
+export interface ChatConversation {
+  id: string;
+  user_id?: string;
+  role: 'student' | 'staff' | 'coe';
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface BranchItem {
   code: string;
   name: string;

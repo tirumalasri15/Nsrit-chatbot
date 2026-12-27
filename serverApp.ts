@@ -24,6 +24,7 @@ import { createNotificationsRouter } from "./server/routes/notifications.js";
 import { createApplicationsRouter } from "./server/routes/applications.js";
 import { createCertificatesAndServicesRouter } from "./server/routes/certificates.js";
 import { createDocumentsRouter } from "./server/routes/documents.js";
+import { createChatHistoryRouter, persistChatTurn } from "./server/routes/chatHistory.js";
 import { loadScopedChatKnowledge } from "./server/chatContext.js";
 
 dotenv.config({ path: ".env.local" });
@@ -101,6 +102,7 @@ export function createApiApp(): express.Express {
   app.use("/api/circulars", createCircularsRouter());
   app.use("/api/documents", createDocumentsRouter());
   app.use("/api/notifications", createNotificationsRouter());
+  app.use("/api/chat/conversations", createChatHistoryRouter());
   app.use("/api", createApplicationsRouter());
   app.use("/api", createCertificatesAndServicesRouter());
 
@@ -264,6 +266,10 @@ export function createApiApp(): express.Express {
       // Strictly ignore any role, studentContext, userId, or notices sent by the browser.
       const rawMessage = req.body?.message;
       const rawHistory = req.body?.history;
+      const requestedConversationId =
+        typeof req.body?.conversationId === "string" && req.body.conversationId.trim()
+          ? req.body.conversationId.trim()
+          : null;
 
       if (!rawMessage || typeof rawMessage !== "string") {
         return res.status(400).json({ error: "Message is required." });
@@ -418,9 +424,36 @@ ${servicesGuideText}`;
         return fallback;
       };
 
+      const saveAndRespond = async (payload: {
+        reply: string;
+        source: string;
+        model?: string;
+      }) => {
+        if (!authProfile) {
+          return res.json(payload);
+        }
+        const persisted = await persistChatTurn(supabase, authProfile, {
+          conversationId: requestedConversationId,
+          userMessage: message,
+          assistantReply: payload.reply,
+        });
+        if (persisted.notFound) {
+          return res.status(404).json({ error: "Conversation not found." });
+        }
+        return res.json({
+          ...payload,
+          ...(persisted.conversation
+            ? {
+                conversationId: persisted.conversation.id,
+                conversation: persisted.conversation,
+              }
+            : {}),
+        });
+      };
+
       const apiKey = process.env.GEMINI_API_KEY?.trim();
       if (!apiKey) {
-        return res.json({
+        return saveAndRespond({
           reply: buildFallbackReply(),
           source: "fallback",
         });
@@ -493,10 +526,10 @@ ${servicesGuideText}`;
 
       if (!replyText) {
         console.warn("AI models unreachable or empty, generating grounded database response.");
-        return res.json({ reply: buildFallbackReply(), source: "fallback" });
+        return saveAndRespond({ reply: buildFallbackReply(), source: "fallback" });
       }
 
-      return res.json({ reply: replyText, source: "gemini", model: usedModel });
+      return saveAndRespond({ reply: replyText, source: "gemini", model: usedModel });
     } catch (err: any) {
       console.warn("Chat route error caught:", err.message || err);
       return res.json({
