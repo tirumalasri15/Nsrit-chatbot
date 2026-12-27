@@ -9,6 +9,10 @@ import {
   formatCompactStudentsTable,
   answerQueryDeterministically,
 } from "./src/utils/emsKnowledge.js";
+import {
+  extractSourcesAndBody,
+  normalizeLatexAndFormatting,
+} from "./src/utils/chatFormatter.js";
 import type { NoticeItem, StudentProfile } from "./src/types.js";
 import {
   getSupabaseAdmin,
@@ -270,6 +274,10 @@ export function createApiApp(): express.Express {
         typeof req.body?.conversationId === "string" && req.body.conversationId.trim()
           ? req.body.conversationId.trim()
           : null;
+      const requestedEditMessageId =
+        typeof req.body?.editMessageId === "string" && req.body.editMessageId.trim()
+          ? req.body.editMessageId.trim()
+          : null;
 
       if (!rawMessage || typeof rawMessage !== "string") {
         return res.status(400).json({ error: "Message is required." });
@@ -381,12 +389,14 @@ RESPONSE STYLE (STRICT):
 - Answer directly in **3 to 5 short bullet points** (under **90 words** total unless the user asks for full details).
 - Always finish your sentences and bullets completely — never cut off mid-thought.
 - Format using ONLY: \`### Heading\`, \`- \` bullets, \`**bold**\` key values, and \`\\\`code\\\`\` IDs.
+- Write plain readable text instead of LaTeX or HTML (e.g., write **10th**, **1st**, **≥**, **≤**, **×**, **₹** — NEVER \`$10^{\\\\text{th}}$\`).
 - NEVER output Markdown tables (\`| ... |\`) or intro/outro filler.
 
 SOURCE & CITATION RULES (MANDATORY):
-1. Always state where the answer came from (**notice/document title + date**), e.g. *(Source: Circular Title, DD Mon YYYY)*.
-2. Use ONLY verified facts from LATEST NOTICES, UPLOADED DOCUMENTS, and the service/user context below.
-3. If the information is not found in LATEST NOTICES or UPLOADED DOCUMENTS (or the user's authorized records), reply explicitly: "I don't see this in the notices." instead of guessing.
+1. Do NOT place a source citation after every individual bullet point.
+2. List all unique supporting sources together ONCE at the very end of your response under a single \`### Sources\` heading, preserving each exact title and date (e.g. \`- Circular Title, DD Mon YYYY\`).
+3. Use ONLY verified facts from LATEST NOTICES, UPLOADED DOCUMENTS, and the service/user context below.
+4. If the information is not found in LATEST NOTICES or UPLOADED DOCUMENTS (or the user's authorized records), reply explicitly: "I don't see this in the notices." instead of guessing.
 ${roleSpecificDataBlock}
 
 LATEST NOTICES (newest first, max 30):
@@ -424,29 +434,47 @@ ${servicesGuideText}`;
         return fallback;
       };
 
+      const formatAssistantReply = (raw: string): string => {
+        const cleaned = normalizeLatexAndFormatting(raw);
+        const { body, sources } = extractSourcesAndBody(cleaned);
+        if (sources.length === 0) return body;
+        return `${body}\n\n### Sources\n${sources.map((s) => `- ${s}`).join("\n")}`;
+      };
+
       const saveAndRespond = async (payload: {
         reply: string;
         source: string;
         model?: string;
       }) => {
+        const formattedPayload = {
+          ...payload,
+          reply: formatAssistantReply(payload.reply),
+        };
         if (!authProfile) {
-          return res.json(payload);
+          return res.json(formattedPayload);
         }
         const persisted = await persistChatTurn(supabase, authProfile, {
           conversationId: requestedConversationId,
+          editMessageId: requestedEditMessageId,
           userMessage: message,
-          assistantReply: payload.reply,
+          assistantReply: formattedPayload.reply,
         });
         if (persisted.notFound) {
-          return res.status(404).json({ error: "Conversation not found." });
+          return res.status(404).json({
+            error: requestedEditMessageId ? "Message not found for editing." : "Conversation not found.",
+          });
         }
         return res.json({
-          ...payload,
+          ...formattedPayload,
           ...(persisted.conversation
             ? {
                 conversationId: persisted.conversation.id,
                 conversation: persisted.conversation,
               }
+            : {}),
+          ...(persisted.userMessageId ? { userMessageId: persisted.userMessageId } : {}),
+          ...(persisted.assistantMessageId
+            ? { assistantMessageId: persisted.assistantMessageId }
             : {}),
         });
       };

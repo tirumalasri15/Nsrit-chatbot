@@ -1,5 +1,17 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { Bot, X, Send, RefreshCcw, User, Plus, MessageSquare, History } from 'lucide-react';
+import {
+  Bot,
+  X,
+  Send,
+  RefreshCcw,
+  User,
+  Plus,
+  MessageSquare,
+  History,
+  Pencil,
+  Check,
+  AlertCircle,
+} from 'lucide-react';
 import {
   StudentProfile,
   ServiceRequest,
@@ -8,6 +20,10 @@ import {
   NoticeItem,
 } from '../../types';
 import { answerQueryDeterministically } from '../../utils/emsKnowledge';
+import {
+  extractSourcesAndBody,
+  normalizeLatexAndFormatting,
+} from '../../utils/chatFormatter';
 import { deleteChatHistory, getChatStorageKey, useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../services/apiClient';
 
@@ -111,10 +127,13 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const editTextareaRef = useRef<HTMLTextAreaElement>(null);
   const activeChatKeyRef = useRef<string>(chatStorageKey);
   const activeConversationIdRef = useRef<string | null>(null);
   const historyLoadSeqRef = useRef(0);
@@ -168,6 +187,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       setInput('');
       setIsLoading(false);
       setErrorMsg(null);
+      setEditingMessageId(null);
+      setEditDraft('');
       setChatState({
         key: chatStorageKey,
         messages: loadChatMessages(chatStorageKey, welcomeName),
@@ -244,6 +265,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     setIsLoadingConversation(false);
     setIsLoading(false);
     setErrorMsg(null);
+    setEditingMessageId(null);
+    setEditDraft('');
     setInput('');
     setShowMobileHistory(false);
     deleteChatHistory(chatStorageKey);
@@ -267,6 +290,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     const seq = ++conversationLoadSeqRef.current;
     setIsLoading(false);
     setErrorMsg(null);
+    setEditingMessageId(null);
+    setEditDraft('');
     setIsLoadingConversation(true);
     activeConversationIdRef.current = conversation.id;
     setActiveConversationId(conversation.id);
@@ -290,6 +315,151 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     }
   };
 
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  const handleStartEdit = (msg: ChatMessage) => {
+    if (isLoading || isLoadingConversation || msg.role !== 'user') return;
+    setErrorMsg(null);
+    setEditingMessageId(msg.id);
+    setEditDraft(msg.text);
+    setTimeout(() => {
+      const el = editTextareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    }, 30);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingMessageId(null);
+    setEditDraft('');
+  };
+
+  const handleSaveEdit = async (targetMsg: ChatMessage) => {
+    const editedText = editDraft.trim();
+    if (!editedText || isLoading || isLoadingConversation) return;
+
+    if (editedText === targetMsg.text.trim()) {
+      handleCancelEdit();
+      return;
+    }
+
+    const requestKey = activeChatKeyRef.current;
+    const requestConversationId = activeConversationIdRef.current;
+    const previousMessages = chatState.key === requestKey ? chatState.messages : [];
+    const targetIndex = previousMessages.findIndex(
+      (m) => m.id === targetMsg.id && m.role === 'user'
+    );
+    if (targetIndex === -1) {
+      handleCancelEdit();
+      return;
+    }
+
+    const priorMessages = previousMessages.slice(0, targetIndex);
+    const priorHistory = priorMessages
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .slice(-6)
+      .map((m) => ({
+        role: m.role,
+        text: m.text,
+      }));
+
+    const updatedUserMsg: ChatMessage = {
+      ...targetMsg,
+      text: editedText,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    // Replace user message in place & drop the old AI response (and any downstream turns)
+    setEditingMessageId(null);
+    setEditDraft('');
+    setErrorMsg(null);
+    setChatState({
+      key: requestKey,
+      messages: [...priorMessages, updatedUserMsg],
+    });
+    setIsLoading(true);
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const isPersistedEdit =
+      isAuthenticated && Boolean(requestConversationId) && UUID_RE.test(targetMsg.id);
+
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify({
+          message: editedText,
+          history: priorHistory,
+          ...(isAuthenticated && requestConversationId
+            ? { conversationId: requestConversationId }
+            : {}),
+          ...(isPersistedEdit ? { editMessageId: targetMsg.id } : {}),
+        }),
+      });
+
+      if (activeChatKeyRef.current !== requestKey || controller.signal.aborted) return;
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to regenerate response.');
+      }
+
+      const data = await res.json();
+      if (activeChatKeyRef.current !== requestKey || controller.signal.aborted) return;
+
+      if (isAuthenticated && data.conversation && data.conversation.id) {
+        const savedConv = data.conversation as ChatConversation;
+        if (activeConversationIdRef.current === requestConversationId) {
+          activeConversationIdRef.current = savedConv.id;
+          setActiveConversationId(savedConv.id);
+        }
+        setConversations((prev) => [savedConv, ...prev.filter((c) => c.id !== savedConv.id)]);
+      }
+
+      const syncedUserMsg: ChatMessage = data.userMessageId
+        ? { ...updatedUserMsg, id: data.userMessageId }
+        : updatedUserMsg;
+
+      const botMsg: ChatMessage = {
+        id: data.assistantMessageId || `bot-${Date.now()}`,
+        role: 'assistant',
+        text: data.reply || 'I could not retrieve an answer. Please reach out to the Examination Cell.',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+
+      setChatState({
+        key: requestKey,
+        messages: [...priorMessages, syncedUserMsg, botMsg],
+      });
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || activeChatKeyRef.current !== requestKey) return;
+      console.warn('Edit message regeneration failed:', err);
+      // Restore original conversation so user never loses history on network/server failure
+      setChatState({ key: requestKey, messages: previousMessages });
+      setErrorMsg(
+        err?.message || 'Could not update your message and regenerate the reply. Please try again.'
+      );
+    } finally {
+      if (activeChatKeyRef.current === requestKey && !controller.signal.aborted) {
+        setIsLoading(false);
+      }
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+    }
+  };
+
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || input).trim();
     if (!text || isLoading || isLoadingConversation) return;
@@ -305,13 +475,16 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         text: m.text,
       }));
 
+    const tempUserId = `user-${Date.now()}`;
     const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
+      id: tempUserId,
       role: 'user',
       text,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
+    setEditingMessageId(null);
+    setEditDraft('');
     setChatState((prev) => ({
       key: requestKey,
       messages: prev.key === requestKey ? [...prev.messages, userMsg] : [userMsg],
@@ -365,15 +538,19 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       }
 
       const botMsg: ChatMessage = {
-        id: `bot-${Date.now()}`,
+        id: data.assistantMessageId || `bot-${Date.now()}`,
         role: 'assistant',
         text: data.reply || 'I could not retrieve an answer. Please reach out to the Examination Cell.',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
-      setChatState((prev) =>
-        prev.key === requestKey ? { key: requestKey, messages: [...prev.messages, botMsg] } : prev
-      );
+      setChatState((prev) => {
+        if (prev.key !== requestKey) return prev;
+        const updatedMsgs = prev.messages.map((m) =>
+          m.id === tempUserId && data.userMessageId ? { ...m, id: data.userMessageId } : m
+        );
+        return { key: requestKey, messages: [...updatedMsgs, botMsg] };
+      });
     } catch (err: any) {
       if (err?.name === 'AbortError' || activeChatKeyRef.current !== requestKey) return;
       console.warn('Chat service call failed, providing fail-safe answer:', err);
@@ -422,6 +599,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     setIsLoadingConversation(false);
     setIsLoading(false);
     setErrorMsg(null);
+    setEditingMessageId(null);
+    setEditDraft('');
     deleteChatHistory(chatStorageKey);
     const resetMsg: ChatMessage = {
       id: 'welcome-reset',
@@ -575,6 +754,24 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           </div>
         )}
 
+        {/* Error Banner */}
+        {errorMsg && (
+          <div className="px-4 py-2 bg-[#DC5454]/10 border-b border-[#DC5454]/25 flex items-center justify-between gap-2 text-[11px] text-[#B83B3B] shrink-0">
+            <span className="flex items-center gap-1.5 min-w-0">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{errorMsg}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setErrorMsg(null)}
+              className="p-0.5 rounded hover:bg-[#DC5454]/15 shrink-0"
+              aria-label="Dismiss error"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#F5F7FB]">
           {isLoadingConversation && (
@@ -584,94 +781,190 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           )}
           {messages.map((msg) => {
             const isBot = msg.role === 'assistant';
+            const isEditing = !isBot && editingMessageId === msg.id;
+            const { body: formattedBody, sources } = isBot
+              ? extractSourcesAndBody(msg.text)
+              : { body: normalizeLatexAndFormatting(msg.text), sources: [] };
+
             return (
               <div
                 key={msg.id}
-                className={`flex gap-2.5 ${isBot ? 'justify-start' : 'justify-end'}`}
+                className={`group flex gap-2.5 ${isBot ? 'justify-start' : 'justify-end'}`}
               >
                 {isBot && (
                   <div className="w-7 h-7 rounded-lg bg-[#1E3A5F] text-[#F6C453] flex items-center justify-center shrink-0 mt-0.5">
                     <Bot className="w-4 h-4" />
                   </div>
                 )}
+
+                {!isBot && !isEditing && (
+                  <button
+                    type="button"
+                    onClick={() => handleStartEdit(msg)}
+                    disabled={isLoading || isLoadingConversation}
+                    title="Edit message"
+                    aria-label="Edit message"
+                    className="self-center p-1.5 rounded-lg text-[#64748B] hover:text-[#1E3A5F] hover:bg-white border border-transparent hover:border-[#E5EAF1] opacity-70 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 focus:opacity-100 disabled:opacity-30 transition-all shrink-0"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
                 <div
-                  className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                  className={`${
+                    isEditing ? 'w-full max-w-[88%]' : 'max-w-[85%]'
+                  } rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     isBot
                       ? 'bg-white text-[#1F2937] border border-[#E5EAF1] shadow-[0_1px_2px_rgba(30,58,95,0.04)] rounded-tl-sm'
-                      : 'bg-[#3156A5] text-white rounded-tr-sm'
+                      : isEditing
+                        ? 'bg-white text-[#1F2937] border-2 border-[#3156A5] shadow-sm'
+                        : 'bg-[#3156A5] text-white rounded-tr-sm'
                   }`}
                 >
-                  <div className="space-y-1 font-sans">
-                    {msg.text.split('\n').map((rawLine, idx) => {
-                      const line = rawLine.trim();
-                      if (!line) return <div key={idx} className="h-1" />;
+                  {isEditing ? (
+                    <div className="space-y-2">
+                      <textarea
+                        ref={editTextareaRef}
+                        value={editDraft}
+                        onChange={(e) => setEditDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            handleCancelEdit();
+                          } else if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            handleSaveEdit(msg);
+                          }
+                        }}
+                        rows={Math.min(6, Math.max(2, editDraft.split('\n').length))}
+                        aria-label="Edit your message"
+                        className="w-full resize-y rounded-lg border border-[#E5EAF1] bg-[#F5F7FB] focus:bg-white px-2.5 py-2 text-xs text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#3156A5]/20 focus:border-[#3156A5]"
+                      />
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleCancelEdit}
+                          className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-[#F5F7FB] hover:bg-[#E5EAF1] text-[#1F2937] transition-colors"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveEdit(msg)}
+                          disabled={!editDraft.trim() || isLoading}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#3156A5] hover:bg-[#27468A] disabled:opacity-40 text-white transition-colors"
+                        >
+                          <Check className="w-3 h-3" />
+                          <span>Save</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-1 font-sans">
+                        {formattedBody.split('\n').map((rawLine, idx) => {
+                          const line = rawLine.trim();
+                          if (!line) return <div key={idx} className="h-1" />;
 
-                      const headingMatch = line.match(/^#{1,3}\s+(.*)$/);
-                      const isHeading = Boolean(headingMatch);
-                      const bulletMatch = !isHeading ? line.match(/^[-*]\s+(.*)$/) : null;
-                      const isBullet = Boolean(bulletMatch);
-                      const cleanLine = headingMatch
-                        ? headingMatch[1]
-                        : bulletMatch
-                          ? bulletMatch[1]
-                          : line;
+                          const headingMatch = line.match(/^#{1,3}\s+(.*)$/);
+                          const isHeading = Boolean(headingMatch);
+                          const bulletMatch = !isHeading ? line.match(/^[-*]\s+(.*)$/) : null;
+                          const isBullet = Boolean(bulletMatch);
+                          const numberedMatch = !isHeading && !isBullet ? line.match(/^(\d+)[.)]\s+(.*)$/) : null;
+                          const isNumbered = Boolean(numberedMatch);
+                          const cleanLine = headingMatch
+                            ? headingMatch[1]
+                            : bulletMatch
+                              ? bulletMatch[1]
+                              : numberedMatch
+                                ? numberedMatch[2]
+                                : line;
 
-                      const parts = cleanLine.split(/(\*\*.*?\*\*|\*[^*]+\*|`[^`]+`)/g);
-                      const renderedParts = parts.map((part, pIdx) => {
-                        if (part.startsWith('**') && part.endsWith('**')) {
-                          return (
-                            <strong key={pIdx} className={`font-semibold ${isBot ? 'text-[#1E3A5F]' : 'text-white'}`}>
-                              {part.slice(2, -2)}
-                            </strong>
-                          );
-                        }
-                        if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-                          return (
-                            <em key={pIdx} className={isBot ? 'text-[#64748B]' : 'text-white/80'}>
-                              {part.slice(1, -1)}
-                            </em>
-                          );
-                        }
-                        if (part.startsWith('`') && part.endsWith('`')) {
-                          return (
-                            <code
-                              key={pIdx}
-                              className={`px-1 py-0.5 rounded font-mono text-[11px] ${
-                                isBot ? 'bg-[#F5F7FB] text-[#3156A5] border border-[#E5EAF1]' : 'bg-white/15 text-white'
-                              }`}
-                            >
-                              {part.slice(1, -1)}
-                            </code>
-                          );
-                        }
-                        return part;
-                      });
+                          const parts = cleanLine.split(/(\*\*.*?\*\*|\*[^*]+\*|`[^`]+`)/g);
+                          const renderedParts = parts.map((part, pIdx) => {
+                            if (part.startsWith('**') && part.endsWith('**')) {
+                              return (
+                                <strong key={pIdx} className={`font-semibold ${isBot ? 'text-[#1E3A5F]' : 'text-white'}`}>
+                                  {part.slice(2, -2)}
+                                </strong>
+                              );
+                            }
+                            if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+                              return (
+                                <em key={pIdx} className={isBot ? 'text-[#64748B]' : 'text-white/80'}>
+                                  {part.slice(1, -1)}
+                                </em>
+                              );
+                            }
+                            if (part.startsWith('`') && part.endsWith('`')) {
+                              return (
+                                <code
+                                  key={pIdx}
+                                  className={`px-1 py-0.5 rounded font-mono text-[11px] ${
+                                    isBot ? 'bg-[#F5F7FB] text-[#3156A5] border border-[#E5EAF1]' : 'bg-white/15 text-white'
+                                  }`}
+                                >
+                                  {part.slice(1, -1)}
+                                </code>
+                              );
+                            }
+                            return part;
+                          });
 
-                      if (isHeading) {
-                        return (
-                          <p key={idx} className="font-bold text-[#1E3A5F] text-[12.5px] pt-1">
-                            {renderedParts}
+                          if (isHeading) {
+                            return (
+                              <p key={idx} className="font-bold text-[#1E3A5F] text-[12.5px] pt-1">
+                                {renderedParts}
+                              </p>
+                            );
+                          }
+                          if (isBullet) {
+                            return (
+                              <div key={idx} className="flex items-start gap-1.5 pl-0.5">
+                                <span className={`mt-[5px] w-1 h-1 rounded-full shrink-0 ${isBot ? 'bg-[#3156A5]' : 'bg-white/75'}`} />
+                                <span className="flex-1">{renderedParts}</span>
+                              </div>
+                            );
+                          }
+                          if (isNumbered && numberedMatch) {
+                            return (
+                              <div key={idx} className="flex items-start gap-1.5 pl-0.5">
+                                <span className={`font-semibold shrink-0 ${isBot ? 'text-[#3156A5]' : 'text-white/90'}`}>
+                                  {numberedMatch[1]}.
+                                </span>
+                                <span className="flex-1">{renderedParts}</span>
+                              </div>
+                            );
+                          }
+                          return <p key={idx}>{renderedParts}</p>;
+                        })}
+                      </div>
+
+                      {isBot && sources.length > 0 && (
+                        <div className="mt-2.5 pt-2 border-t border-[#E5EAF1]">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] mb-1">
+                            Sources
                           </p>
-                        );
-                      }
-                      if (isBullet) {
-                        return (
-                          <div key={idx} className="flex items-start gap-1.5 pl-0.5">
-                            <span className={`mt-[5px] w-1 h-1 rounded-full shrink-0 ${isBot ? 'bg-[#3156A5]' : 'bg-white/75'}`} />
-                            <span className="flex-1">{renderedParts}</span>
-                          </div>
-                        );
-                      }
-                      return <p key={idx}>{renderedParts}</p>;
-                    })}
-                  </div>
-                  <div
-                    className={`text-[10px] mt-1.5 text-right ${
-                      isBot ? 'text-[#64748B]' : 'text-white/75'
-                    }`}
-                  >
-                    {msg.timestamp}
-                  </div>
+                          <ul className="space-y-0.5 text-[11px] text-[#64748B]">
+                            {sources.map((src, sIdx) => (
+                              <li key={sIdx} className="flex items-start gap-1.5">
+                                <span className="mt-[5px] w-1 h-1 rounded-full bg-[#94A3B8] shrink-0" />
+                                <span className="flex-1">{src}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      <div
+                        className={`text-[10px] mt-1.5 text-right ${
+                          isBot ? 'text-[#64748B]' : 'text-white/75'
+                        }`}
+                      >
+                        {msg.timestamp}
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {!isBot && (

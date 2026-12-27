@@ -9,6 +9,10 @@ import {
   loadScopedChatKnowledge,
   selectDocumentChunksForPrompt,
 } from "../server/chatContext.js";
+import {
+  extractSourcesAndBody,
+  normalizeLatexAndFormatting,
+} from "../src/utils/chatFormatter.js";
 
 /**
  * In-memory stateful Supabase query double used to verify real Express middleware,
@@ -957,9 +961,92 @@ describe("NSRIT EMS Portal API, Security, Circulars & Notifications", () => {
         }),
       });
       expect(appendB.status).toBe(404);
+
+      // 7. Editing Student A's first message updates it in place, drops stale turns, and updates title
+      const firstUserMsgId = msgsA.messages[0].id;
+      const editB = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer tok-stu-b",
+        },
+        body: JSON.stringify({
+          message: "Hijack edit",
+          conversationId: conv1Id,
+          editMessageId: firstUserMsgId,
+        }),
+      });
+      expect(readB.status).toBe(404);
+      expect(editB.status).toBe(404);
+
+      const editRes = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer tok-stu-a",
+        },
+        body: JSON.stringify({
+          message: "What is the CMM fee?",
+          conversationId: conv1Id,
+          editMessageId: firstUserMsgId,
+          history: [],
+        }),
+      });
+      expect(editRes.status).toBe(200);
+      const editJson = await editRes.json();
+      expect(editJson.userMessageId).toBe(firstUserMsgId);
+      expect(editJson.conversation.title).toContain("CMM fee");
+
+      const afterEdit = await (
+        await fetch(`${baseUrl}/api/chat/conversations/${conv1Id}/messages`, {
+          headers: { Authorization: "Bearer tok-stu-a" },
+        })
+      ).json();
+      expect(afterEdit.messages).toHaveLength(2);
+      expect(afterEdit.messages[0].id).toBe(firstUserMsgId);
+      expect(afterEdit.messages[0].role).toBe("user");
+      expect(afterEdit.messages[0].text).toBe("What is the CMM fee?");
+      expect(afterEdit.messages[1].role).toBe("assistant");
     } finally {
       mockDb.from = origInsert;
       if (origKey !== undefined) process.env.GEMINI_API_KEY = origKey;
     }
+  });
+
+  it("normalizes LaTeX/HTML artifacts and preserves normal currency and code spans", () => {
+    expect(normalizeLatexAndFormatting("Submit $10^{\\text{th}}$ marks memo")).toBe(
+      "Submit 10th marks memo"
+    );
+    expect(normalizeLatexAndFormatting("Pass requires $\\geq 40\\%$ and $x^2$")).toBe(
+      "Pass requires ≥ 40% and x²"
+    );
+    expect(normalizeLatexAndFormatting("Fee range is $50 to $100.")).toBe(
+      "Fee range is $50 to $100."
+    );
+    expect(normalizeLatexAndFormatting("<sup>1st</sup> draft <br/><b>Note</b>")).toBe(
+      "1st draft\nNote"
+    );
+    expect(normalizeLatexAndFormatting("Use code `10^{th}` verbatim")).toBe(
+      "Use code `10^{th}` verbatim"
+    );
+  });
+
+  it("groups and deduplicates inline citations into a single bottom Sources list", () => {
+    const raw = [
+      "### Exam Fee Details",
+      "- Regular fee is **Rs. 2000/-** *(Source: VII Sem Regular AR23, 03 Oct 2026)*",
+      "- Submit photocopy of $10^{\\text{th}}$ memo *(Source: VII Sem Regular AR23, 03 Oct 2026)*",
+      "- Supplementary fee is **Rs. 500/-** (Source: VII Sem Supp AR20, 03 Oct 2026; Exam Guidelines, 01 Oct 2026)",
+    ].join("\n");
+
+    const { body, sources } = extractSourcesAndBody(raw);
+    expect(body).not.toContain("Source:");
+    expect(body).toContain("10th memo");
+    expect(body).not.toContain("\\text");
+    expect(sources).toEqual([
+      "VII Sem Regular AR23, 03 Oct 2026",
+      "VII Sem Supp AR20, 03 Oct 2026",
+      "Exam Guidelines, 01 Oct 2026",
+    ]);
   });
 });
