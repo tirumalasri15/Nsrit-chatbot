@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Bot, X, Send, RefreshCcw, User } from 'lucide-react';
 import { StudentProfile, ServiceRequest, ChatMessage, NoticeItem } from '../../types';
 import { answerQueryDeterministically } from '../../utils/emsKnowledge';
+import { deleteChatHistory, getChatStorageKey, useAuth } from '../../context/AuthContext';
 
 interface ChatbotDrawerProps {
   isOpen: boolean;
@@ -12,6 +13,55 @@ interface ChatbotDrawerProps {
   notices?: NoticeItem[];
 }
 
+function createWelcomeMessage(displayName?: string | null, id = 'welcome-1'): ChatMessage {
+  const firstName = displayName ? displayName.trim().split(' ')[0] : '';
+  return {
+    id,
+    role: 'assistant',
+    text: `Hi ${
+      firstName || 'there'
+    }! I am the **NSRIT EMS Assistant**.\n\nAsk me about:\n- Exam procedures & certificate services\n- Required documents & processing times\n- Your application & circular updates`,
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  };
+}
+
+function loadChatMessages(storageKey: string, displayName?: string | null): ChatMessage[] {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          Array.isArray(parsed) &&
+          parsed.length > 0 &&
+          parsed.every(
+            (m) =>
+              m &&
+              typeof m.id === 'string' &&
+              (m.role === 'user' || m.role === 'assistant') &&
+              typeof m.text === 'string' &&
+              typeof m.timestamp === 'string'
+          )
+        ) {
+          return parsed as ChatMessage[];
+        }
+      }
+    } catch {
+      // ignore corrupted storage entry and fall back to fresh welcome message
+    }
+  }
+  return [createWelcomeMessage(displayName)];
+}
+
+function saveChatMessages(storageKey: string, msgs: ChatMessage[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(storageKey, JSON.stringify(msgs));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   isOpen,
   onClose,
@@ -20,26 +70,71 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   students: propStudents,
   notices: propNotices,
 }) => {
-  const activeStudents = propStudents || [];
+  const { session, profile } = useAuth();
+  const userRole = profile?.role ?? null;
+  const userId = profile?.id ?? null;
+  const isStaffOrCoe = userRole === 'staff' || userRole === 'coe';
+  const isStudent = userRole === 'student';
+
+  // Only allow role-scoped data in local fallback helpers
+  const activeStudents = isStaffOrCoe ? propStudents || [] : [];
+  const activeStudent = isStudent ? student || null : null;
+  const activeStudentRequests = isStudent ? studentRequests : [];
   const activeNotices = propNotices || [];
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [
-    {
-      id: 'welcome-1',
-      role: 'assistant',
-      text: `Hi ${
-        student ? student.name.split(' ')[0] : 'there'
-      }! I am the **NSRIT EMS Assistant**.\n\nAsk me about:\n- Exam procedures & certificate services\n- Required documents & processing times\n- Your application & circular updates`,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
+  const chatStorageKey = useMemo(() => getChatStorageKey(userRole, userId), [userRole, userId]);
+  const welcomeName = isStudent
+    ? activeStudent?.name || profile?.full_name || null
+    : profile?.full_name || null;
+
+  // Bind messages strictly to the storage key they belong to so user/role transitions never bleed across.
+  const [chatState, setChatState] = useState<{ key: string; messages: ChatMessage[] }>(() => ({
+    key: chatStorageKey,
+    messages: loadChatMessages(chatStorageKey, welcomeName),
+  }));
 
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [, setErrorMsg] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const activeChatKeyRef = useRef<string>(chatStorageKey);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const messages =
+    chatState.key === chatStorageKey ? chatState.messages : [createWelcomeMessage(welcomeName)];
+
+  // On logout, login, or user/role switch: abort in-flight request, clear in-memory chat, and load only this key's history.
+  useEffect(() => {
+    const prevKey = activeChatKeyRef.current;
+    if (prevKey !== chatStorageKey) {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      activeChatKeyRef.current = chatStorageKey;
+      setInput('');
+      setIsLoading(false);
+      setErrorMsg(null);
+      setChatState({
+        key: chatStorageKey,
+        messages: loadChatMessages(chatStorageKey, welcomeName),
+      });
+    }
+  }, [chatStorageKey, welcomeName]);
+
+  // Persist messages strictly under the matching user/role key.
+  useEffect(() => {
+    if (chatState.key === chatStorageKey) {
+      saveChatMessages(chatStorageKey, chatState.messages);
+    }
+  }, [chatState, chatStorageKey]);
+
+  // Abort any in-flight request if the drawer unmounts.
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -50,22 +145,46 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       setTimeout(() => inputRef.current?.focus(), 150);
       scrollToBottom();
     }
-  }, [isOpen, messages]);
+  }, [isOpen, chatState]);
 
-  const quickPrompts = [
-    'What are the latest circulars & exam fees?',
-    'Branch-wise student summary & toppers',
-    '5th Sem Regular AR23 last date & fee',
-    '7th Sem Supplementary 2022 batch details',
-    'Students with CGPA above 9.0',
-    studentRequests.length > 0
-      ? 'What is the status of my active request?'
-      : 'What documents are needed for 7th Sem Regular?',
-  ];
+  const quickPrompts = isStaffOrCoe
+    ? [
+        'What are the latest circulars & exam fees?',
+        'Branch-wise student summary & toppers',
+        '5th Sem Regular AR23 last date & fee',
+        '7th Sem Supplementary 2022 batch details',
+        'Students with CGPA above 9.0',
+        'What documents are needed for 7th Sem Regular?',
+      ]
+    : isStudent
+      ? [
+          'What are the latest circulars & exam fees?',
+          '5th Sem Regular AR23 last date & fee',
+          '7th Sem Supplementary 2022 batch details',
+          activeStudentRequests.length > 0
+            ? 'What is the status of my active request?'
+            : 'What documents are needed for 7th Sem Regular?',
+        ]
+      : [
+          'What are the latest circulars & exam fees?',
+          '5th Sem Regular AR23 last date & fee',
+          '7th Sem Supplementary 2022 batch details',
+          'What documents are needed for 7th Sem Regular?',
+        ];
 
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || input).trim();
     if (!text || isLoading) return;
+
+    const requestKey = activeChatKeyRef.current;
+    const currentMessages = chatState.key === requestKey ? chatState.messages : [];
+    const currentHistory = currentMessages
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .slice(-6)
+      .map((m) => ({
+        role: m.role,
+        text: m.text,
+      }));
 
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -74,45 +193,37 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
-    setMessages((prev) => [...prev, userMsg]);
+    setChatState((prev) => ({
+      key: requestKey,
+      messages: prev.key === requestKey ? [...prev.messages, userMsg] : [userMsg],
+    }));
     setInput('');
     setIsLoading(true);
     setErrorMsg(null);
 
-    // Prepare student context for server
-    const studentContext = student
-      ? {
-          name: student.name,
-          rollNumber: student.rollNumber,
-          branch: student.branch,
-          year: student.year,
-          regulation: student.regulation,
-          requests: studentRequests.map((r) => ({
-            id: r.id,
-            serviceName: r.serviceName,
-            status: r.status,
-            submittedAt: r.submittedAt,
-            updatedAt: r.updatedAt,
-            certificateNumber: r.certificateNumber || 'Pending',
-            remarks: r.remarks || 'No remarks',
-          })),
-        }
-      : null;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const accessToken = session?.access_token;
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
+      // Send only the current user's history; server derives role & user id exclusively from the verified token.
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
+        signal: controller.signal,
         body: JSON.stringify({
           message: text,
-          history: messages.slice(-6).map((m) => ({
-            role: m.role,
-            text: m.text,
-          })),
-          studentContext,
-          notices: activeNotices,
+          history: currentHistory,
         }),
       });
+
+      if (activeChatKeyRef.current !== requestKey || controller.signal.aborted) return;
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -120,6 +231,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       }
 
       const data = await res.json();
+      if (activeChatKeyRef.current !== requestKey || controller.signal.aborted) return;
+
       const botMsg: ChatMessage = {
         id: `bot-${Date.now()}`,
         role: 'assistant',
@@ -127,19 +240,31 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
-      setMessages((prev) => [...prev, botMsg]);
+      setChatState((prev) =>
+        prev.key === requestKey ? { key: requestKey, messages: [...prev.messages, botMsg] } : prev
+      );
     } catch (err: any) {
+      if (err?.name === 'AbortError' || activeChatKeyRef.current !== requestKey) return;
       console.warn('Chat service call failed, providing fail-safe answer:', err);
-      const fallbackText = getSmartFallbackResponse(text, student, studentRequests);
+      const fallbackText = getSmartFallbackResponse(text, activeStudent, activeStudentRequests);
       const fallbackMsg: ChatMessage = {
         id: `bot-fallback-${Date.now()}`,
         role: 'assistant',
         text: fallbackText,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
-      setMessages((prev) => [...prev, fallbackMsg]);
+      setChatState((prev) =>
+        prev.key === requestKey
+          ? { key: requestKey, messages: [...prev.messages, fallbackMsg] }
+          : prev
+      );
     } finally {
-      setIsLoading(false);
+      if (activeChatKeyRef.current === requestKey && !controller.signal.aborted) {
+        setIsLoading(false);
+      }
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
     }
   };
 
@@ -158,14 +283,18 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   };
 
   const handleClearChat = () => {
-    setMessages([
-      {
-        id: 'welcome-reset',
-        role: 'assistant',
-        text: `Chat history cleared. How can I help you with NSRIT examination services?`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      },
-    ]);
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsLoading(false);
+    setErrorMsg(null);
+    deleteChatHistory(chatStorageKey);
+    const resetMsg: ChatMessage = {
+      id: 'welcome-reset',
+      role: 'assistant',
+      text: `Chat history cleared. How can I help you with NSRIT examination services?`,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    setChatState({ key: chatStorageKey, messages: [resetMsg] });
   };
 
   if (!isOpen) return null;
@@ -225,14 +354,14 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         </div>
 
         {/* Context Bar */}
-        {student && (
+        {activeStudent && (
           <div className="px-4 py-2 bg-[#F5F7FB] border-b border-[#E5EAF1] flex items-center justify-between text-[11px]">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="font-semibold text-[#1E3A5F] truncate">{student.name}</span>
-              <span className="text-[#3156A5] font-mono">({student.rollNumber})</span>
+              <span className="font-semibold text-[#1E3A5F] truncate">{activeStudent.name}</span>
+              <span className="text-[#3156A5] font-mono">({activeStudent.rollNumber})</span>
             </div>
             <span className="text-[#64748B] shrink-0">
-              {studentRequests.length} active request{studentRequests.length !== 1 ? 's' : ''}
+              {activeStudentRequests.length} active request{activeStudentRequests.length !== 1 ? 's' : ''}
             </span>
           </div>
         )}

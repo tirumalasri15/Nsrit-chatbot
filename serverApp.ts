@@ -261,13 +261,36 @@ export function createApiApp(): express.Express {
   // Server-side Gemini API proxy for EMS Assistant (role-safe Supabase notices & uploaded docs)
   app.post("/api/chat", async (req, res) => {
     try {
-      const { message, history } = req.body;
+      // Strictly ignore any role, studentContext, userId, or notices sent by the browser.
+      const rawMessage = req.body?.message;
+      const rawHistory = req.body?.history;
 
-      if (!message || typeof message !== "string") {
+      if (!rawMessage || typeof rawMessage !== "string") {
+        return res.status(400).json({ error: "Message is required." });
+      }
+      const message = rawMessage.trim();
+      if (!message) {
         return res.status(400).json({ error: "Message is required." });
       }
 
+      const history: Array<{ role: "user" | "assistant"; text: string }> = Array.isArray(rawHistory)
+        ? rawHistory
+            .filter(
+              (item: any): item is { role: string; text: string } =>
+                Boolean(item) &&
+                (item.role === "user" || item.role === "assistant" || item.role === "model") &&
+                typeof item.text === "string" &&
+                item.text.trim().length > 0
+            )
+            .slice(-6)
+            .map((item) => ({
+              role: item.role === "user" ? "user" : "assistant",
+              text: item.text.slice(0, 4000),
+            }))
+        : [];
+
       const supabase = getSupabaseAdmin();
+      // Role and user id come strictly from the verified Bearer token profile (null = public).
       const authProfile = await resolveOptionalAuthProfile(req);
       const scopedKnowledge = await loadScopedChatKnowledge(supabase, authProfile, message);
 
@@ -418,7 +441,7 @@ ${servicesGuideText}`;
         for (const item of history.slice(-6)) {
           if (item && item.role && item.text) {
             contents.push({
-              role: item.role === "assistant" || item.role === "model" ? "model" : "user",
+              role: item.role === "assistant" ? "model" : "user",
               parts: [{ text: item.text }],
             });
           }

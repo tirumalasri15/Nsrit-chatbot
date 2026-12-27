@@ -1,8 +1,29 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../services/supabaseClient';
 
 export type AuthRole = 'student' | 'staff' | 'coe';
+
+export function getChatStorageKey(role?: AuthRole | null, userId?: string | null): string {
+  if (role && userId) {
+    return `ems_chat_${role}_${userId}`;
+  }
+  return 'ems_chat_public';
+}
+
+export function deleteChatHistory(key: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export interface AuthProfile {
   id: string;
@@ -44,8 +65,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<AuthProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const profileRef = useRef<AuthProfile | null>(null);
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
 
   const signOut = useCallback(async () => {
+    const current = profileRef.current;
+    if (current?.id && current?.role) {
+      deleteChatHistory(getChatStorageKey(current.role, current.id));
+    }
     if (supabase) {
       await supabase.auth.signOut().catch(() => {});
     }
@@ -77,6 +107,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const result = await fetchServerProfile(token);
         if (!result.profile || !result.profile.active) {
+          const current = profileRef.current;
+          if (current?.id && current?.role) {
+            deleteChatHistory(getChatStorageKey(current.role, current.id));
+          }
           await supabase.auth.signOut().catch(() => {});
           setSession(null);
           setProfile(null);
@@ -134,6 +168,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!mounted) return;
       setSession(nextSession);
       if (!nextSession) {
+        const current = profileRef.current;
+        if (current?.id && current?.role) {
+          deleteChatHistory(getChatStorageKey(current.role, current.id));
+        }
         setProfile(null);
       }
     });

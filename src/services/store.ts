@@ -1485,11 +1485,11 @@ export class DataStore {
     return found || null;
   }
 
-  // Session & Authentication
+  // Session & Authentication (per-tab via sessionStorage so different roles in two tabs do not mix)
   static getCurrentSession(): { role: 'student' | 'staff' | 'admin' | null; studentId?: string } {
     try {
-      const rawRole = localStorage.getItem(STORAGE_KEYS.CURRENT_ROLE);
-      const rawUser = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
+      const rawRole = sessionStorage.getItem(STORAGE_KEYS.CURRENT_ROLE);
+      const rawUser = sessionStorage.getItem(STORAGE_KEYS.CURRENT_USER);
       if (rawRole === 'student' && rawUser) {
         return { role: 'student', studentId: rawUser };
       }
@@ -1506,16 +1506,20 @@ export class DataStore {
   }
 
   static setSession(role: 'student' | 'staff' | 'admin' | null, studentId?: string): void {
-    if (!role) {
-      localStorage.removeItem(STORAGE_KEYS.CURRENT_ROLE);
-      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-    } else {
-      localStorage.setItem(STORAGE_KEYS.CURRENT_ROLE, role);
-      if (studentId) {
-        localStorage.setItem(STORAGE_KEYS.CURRENT_USER, studentId);
+    try {
+      if (!role) {
+        sessionStorage.removeItem(STORAGE_KEYS.CURRENT_ROLE);
+        sessionStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
       } else {
-        localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+        sessionStorage.setItem(STORAGE_KEYS.CURRENT_ROLE, role);
+        if (studentId) {
+          sessionStorage.setItem(STORAGE_KEYS.CURRENT_USER, studentId);
+        } else {
+          sessionStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+        }
       }
+    } catch (e) {
+      console.error(e);
     }
     window.dispatchEvent(new Event('nsrit_store_updated'));
   }
