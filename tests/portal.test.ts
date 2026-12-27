@@ -9,6 +9,7 @@ import {
   loadScopedChatKnowledge,
   selectDocumentChunksForPrompt,
 } from "../server/chatContext.js";
+import { cleanChatbotReply } from "../src/utils/chatFormatting.js";
 
 /**
  * In-memory stateful Supabase query double used to verify real Express middleware,
@@ -961,5 +962,21 @@ describe("NSRIT EMS Portal API, Security, Circulars & Notifications", () => {
       mockDb.from = origInsert;
       if (origKey !== undefined) process.env.GEMINI_API_KEY = origKey;
     }
+  });
+
+  it("cleans LaTeX ordinals and deduplicates repeated Source citations to once at the end", () => {
+    const raw = [
+      "### Instructions for Filling Forms and Fee",
+      "- Ensure your name is written on the application form exactly as recorded in your $10^{\\text{th}}$ Class/SSC equivalent marks memo *(Source: 1st year fee, 27 Dec 2026)*.",
+      "- Collect and submit your filled application forms directly through your respective **mentor** *(Source: 1st year fee, 27 Dec 2026)*.",
+      "- Pay the prescribed fee before the respective deadlines to avoid late charges *(Source: 1st year fee, 27 Dec 2026)*.",
+    ].join("\n");
+
+    const cleaned = cleanChatbotReply(raw);
+    expect(cleaned).not.toContain("$");
+    expect(cleaned).not.toContain("\\text");
+    expect(cleaned).toContain("10th Class/SSC");
+    expect((cleaned.match(/Source:/g) || []).length).toBe(1);
+    expect(cleaned.trim().endsWith("*(Source: 1st year fee, 27 Dec 2026)*")).toBe(true);
   });
 });

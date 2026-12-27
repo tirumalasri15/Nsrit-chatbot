@@ -26,6 +26,7 @@ import { createCertificatesAndServicesRouter } from "./server/routes/certificate
 import { createDocumentsRouter } from "./server/routes/documents.js";
 import { createChatHistoryRouter, persistChatTurn } from "./server/routes/chatHistory.js";
 import { loadScopedChatKnowledge } from "./server/chatContext.js";
+import { cleanChatbotReply } from "./src/utils/chatFormatting.js";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config();
@@ -281,18 +282,18 @@ export function createApiApp(): express.Express {
 
       const history: Array<{ role: "user" | "assistant"; text: string }> = Array.isArray(rawHistory)
         ? rawHistory
-            .filter(
-              (item: any): item is { role: string; text: string } =>
-                Boolean(item) &&
-                (item.role === "user" || item.role === "assistant" || item.role === "model") &&
-                typeof item.text === "string" &&
-                item.text.trim().length > 0
-            )
-            .slice(-6)
-            .map((item) => ({
-              role: item.role === "user" ? "user" : "assistant",
-              text: item.text.slice(0, 4000),
-            }))
+          .filter(
+            (item: any): item is { role: string; text: string } =>
+              Boolean(item) &&
+              (item.role === "user" || item.role === "assistant" || item.role === "model") &&
+              typeof item.text === "string" &&
+              item.text.trim().length > 0
+          )
+          .slice(-6)
+          .map((item) => ({
+            role: item.role === "user" ? "user" : "assistant",
+            text: item.text.slice(0, 4000),
+          }))
         : [];
 
       const supabase = getSupabaseAdmin();
@@ -335,16 +336,14 @@ export function createApiApp(): express.Express {
         roleSpecificDataBlock = `
 AUTHENTICATED STUDENT CONTEXT:
 Student: ${verifiedStudentContext.name} (${verifiedStudentContext.rollNumber}, Branch: ${verifiedStudentContext.branch})
-Own Applications: ${
-          verifiedStudentContext.requests.length > 0
+Own Applications: ${verifiedStudentContext.requests.length > 0
             ? JSON.stringify(verifiedStudentContext.requests)
             : "None"
-        }`;
+          }`;
       } else if (authProfile?.role === "staff" || authProfile?.role === "coe") {
         const summaryStats = buildStudentSummaryStats(UPLOADED_STUDENTS);
-        const combinedQueryText = `${message} ${
-          Array.isArray(history) ? history.slice(-2).map((h: any) => h?.text || "").join(" ") : ""
-        }`.toLowerCase();
+        const combinedQueryText = `${message} ${Array.isArray(history) ? history.slice(-2).map((h: any) => h?.text || "").join(" ") : ""
+          }`.toLowerCase();
         const needsStudentRoster =
           /\b\d{2}[a-z0-9]{4}\d{2}[a-z0-9]{2}\b/i.test(combinedQueryText) ||
           /\b(student|students|cgpa|gpa|topper|rank|branch|cse|ece|eee|csm|csd|ce|me|honors|minors|roll|phone|email|list|find|search|who|average|count|highest|lowest)\b/.test(
@@ -360,11 +359,11 @@ Officer: ${authProfile.full_name} (${authProfile.role.toUpperCase()})
 
 STUDENT STATS (${summaryStats.total} Total • Avg CGPA ${summaryStats.avgCgpa} • ${summaryStats.male}M / ${summaryStats.female}F):
 ${summaryStats.branches
-  .map(
-    (b) =>
-      `- ${b.branchCode}: ${b.count} (${b.male}M/${b.female}F), Avg ${b.avgCgpa}, Top: ${b.topper?.name} (${b.topper?.rollNumber}, ${b.maxCgpa})`
-  )
-  .join("\n")}
+            .map(
+              (b) =>
+                `- ${b.branchCode}: ${b.count} (${b.male}M/${b.female}F), Avg ${b.avgCgpa}, Top: ${b.topper?.name} (${b.topper?.rollNumber}, ${b.maxCgpa})`
+            )
+            .join("\n")}
 
 STUDENT MASTER RECORDS (ROLL_NO|NAME|BRANCH|YEAR|BATCH|GENDER|CGPA|EMAIL|PHONE|STATUS):
 ${compactStudentsTable}`;
@@ -381,10 +380,10 @@ RESPONSE STYLE (STRICT):
 - Answer directly in **3 to 5 short bullet points** (under **90 words** total unless the user asks for full details).
 - Always finish your sentences and bullets completely — never cut off mid-thought.
 - Format using ONLY: \`### Heading\`, \`- \` bullets, \`**bold**\` key values, and \`\\\`code\\\`\` IDs.
-- NEVER output Markdown tables (\`| ... |\`) or intro/outro filler.
+- NEVER output Markdown tables (\`| ... |\`), LaTeX math syntax (never write \`$10^{\\text{th}}$\`; write plain \`10th\`, \`1st\`, \`2nd\`, etc.), or intro/outro filler.
 
 SOURCE & CITATION RULES (MANDATORY):
-1. Always state where the answer came from (**notice/document title + date**), e.g. *(Source: Circular Title, DD Mon YYYY)*.
+1. Cite where the answer came from (**notice/document title + date**) **ONLY ONCE** at the very end of your reply as \`*(Source: Circular Title, DD Mon YYYY)*\`. NEVER repeat \`(Source: ...)\` on every bullet point.
 2. Use ONLY verified facts from LATEST NOTICES, UPLOADED DOCUMENTS, and the service/user context below.
 3. If the information is not found in LATEST NOTICES or UPLOADED DOCUMENTS (or the user's authorized records), reply explicitly: "I don't see this in the notices." instead of guessing.
 ${roleSpecificDataBlock}
@@ -429,24 +428,26 @@ ${servicesGuideText}`;
         source: string;
         model?: string;
       }) => {
+        const cleanedReply = cleanChatbotReply(payload.reply);
+        const finalPayload = { ...payload, reply: cleanedReply };
         if (!authProfile) {
-          return res.json(payload);
+          return res.json(finalPayload);
         }
         const persisted = await persistChatTurn(supabase, authProfile, {
           conversationId: requestedConversationId,
           userMessage: message,
-          assistantReply: payload.reply,
+          assistantReply: cleanedReply,
         });
         if (persisted.notFound) {
           return res.status(404).json({ error: "Conversation not found." });
         }
         return res.json({
-          ...payload,
+          ...finalPayload,
           ...(persisted.conversation
             ? {
-                conversationId: persisted.conversation.id,
-                conversation: persisted.conversation,
-              }
+              conversationId: persisted.conversation.id,
+              conversation: persisted.conversation,
+            }
             : {}),
         });
       };
