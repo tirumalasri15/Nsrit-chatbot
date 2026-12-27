@@ -21,12 +21,13 @@ import {
   VerifiedCertificate,
   StudentProfile,
   AuditLog,
+  NotificationItem,
 } from '../../types';
 import { StatusBadge } from '../common/StatusBadge';
 import { StatCard } from '../common/StatCard';
 import { EmptyState } from '../common/EmptyState';
 import { ApplicationProgressTracker } from '../common/ApplicationProgressTracker';
-import { DataStore } from '../../services/store';
+import { apiClient } from '../../services/apiClient';
 
 interface StaffDashboardProps {
   staff: StaffProfile;
@@ -34,6 +35,9 @@ interface StaffDashboardProps {
   certificates: VerifiedCertificate[];
   students: StudentProfile[];
   auditLogs: AuditLog[];
+  notifications?: NotificationItem[];
+  onMarkNotificationRead?: (id: string) => void;
+  onMarkAllNotificationsRead?: () => void;
   currentTab: string;
   onSelectTab: (tab: string) => void;
   onOpenCertificatePreview: (certNumber: string) => void;
@@ -46,6 +50,9 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
   certificates,
   students,
   auditLogs,
+  notifications = [],
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
   currentTab,
   onSelectTab,
   onOpenCertificatePreview,
@@ -62,6 +69,8 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
   const [actionRequest, setActionRequest] = useState<ServiceRequest | null>(null);
   const [actionType, setActionType] = useState<'start_verify' | 'request_docs' | null>(null);
   const [remarks, setRemarks] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
 
   // Computed metrics strictly from existing store records
   const pendingVerification = requests.filter(
@@ -117,37 +126,71 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
     setActionRequest(req);
     setActionType(type);
     setRemarks('');
+    setActionError(null);
   };
 
-  const handleConfirmAction = () => {
+  const handleConfirmAction = async () => {
     if (!actionRequest || !actionType) return;
-    if (actionType === 'start_verify') {
-      DataStore.updateRequestStatus(
-        actionRequest.id,
-        'Under Verification',
-        `${staff.name} (${staff.designation})`,
-        remarks || 'Application picked up for document verification by Examination Cell staff.'
-      );
-    } else {
-      DataStore.updateRequestStatus(
-        actionRequest.id,
-        'Documents Required',
-        `${staff.name} (${staff.designation})`,
-        remarks || 'Please upload clear scanned replacement documents for verification.'
-      );
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      if (actionType === 'start_verify') {
+        await apiClient.updateApplicationStatus(
+          actionRequest.id,
+          'Under Verification',
+          remarks || 'Application picked up for document verification by Examination Cell staff.'
+        );
+      } else {
+        await apiClient.updateApplicationStatus(
+          actionRequest.id,
+          'Documents Required',
+          remarks || 'Please upload clear scanned replacement documents for verification.'
+        );
+      }
+      setActionRequest(null);
+      setActionType(null);
+      setRemarks('');
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to update application status.');
+    } finally {
+      setActionLoading(false);
     }
-    setActionRequest(null);
-    setActionType(null);
-    setRemarks('');
   };
 
-  const handleDocumentDecision = (requestId: string, docId: string, isVerified: boolean) => {
-    DataStore.verifyDocument(
-      requestId,
-      docId,
-      isVerified,
-      isVerified ? undefined : 'Document marked unclear or incomplete by verifying officer.'
-    );
+  const handleDocumentDecision = async (requestId: string, docId: string, isVerified: boolean) => {
+    setActionError(null);
+    try {
+      await apiClient.reviewApplicationDocument(
+        requestId,
+        docId,
+        isVerified ? 'approved' : 'changes_requested',
+        isVerified ? 'Verified by Examination Staff.' : 'Document marked unclear or incomplete by verifying officer.'
+      );
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to verify document.');
+    }
+  };
+
+  const handleForwardToCoe = async (req: ServiceRequest) => {
+    setActionError(null);
+    try {
+      await apiClient.updateApplicationStatus(
+        req.id,
+        'Approved',
+        `Documents verified by ${staff.name}; forwarded to CoE for approval.`
+      );
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to forward application.');
+    }
+  };
+
+  const handleOpenDocSignedUrl = async (requestId: string, docId: string) => {
+    try {
+      const { signedUrl } = await apiClient.getDocumentSignedUrl(requestId, docId);
+      window.open(signedUrl, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to open document.');
+    }
   };
 
   const renderStaffActions = (req: ServiceRequest) => (
@@ -583,6 +626,15 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
                           Request Resubmission
                         </button>
                       )}
+                      {req.status === 'Under Verification' && (
+                        <button
+                          type="button"
+                          onClick={() => handleForwardToCoe(req)}
+                          className="px-3 py-1.5 rounded-lg bg-[#16845B] hover:bg-[#126B4A] text-white text-xs font-semibold"
+                        >
+                          Approve Verification
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -610,6 +662,16 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
+                            {doc.fileUrl && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenDocSignedUrl(req.id, doc.id)}
+                                className="px-2.5 py-1 rounded-md bg-white border border-[#E5EAF1] text-[#3156A5] font-semibold text-[11px] flex items-center gap-1"
+                              >
+                                <Eye className="w-3 h-3" />
+                                View
+                              </button>
+                            )}
                             <span
                               className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
                                 doc.status === 'verified'
@@ -854,14 +916,31 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
       {/* 6. NOTIFICATIONS */}
       {currentTab === 'notifications' && (
         <div className="space-y-4">
-          <div>
-            <h2 className="text-lg font-bold text-[#1E3A5F]">Staff Notifications</h2>
-            <p className="text-xs text-[#64748B]">
-              Live alerts generated from applications requiring staff verification or document follow-up
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-[#1E3A5F]">Staff Notifications</h2>
+              <p className="text-xs text-[#64748B]">
+                Live database notifications from applications, circular updates, and CoE broadcasts
+              </p>
+            </div>
+            {onMarkAllNotificationsRead && notifications.some((n) => !n.isRead) && (
+              <button
+                type="button"
+                onClick={onMarkAllNotificationsRead}
+                className="px-3.5 py-2 rounded-lg bg-white border border-[#E5EAF1] text-xs font-semibold text-[#3156A5]"
+              >
+                Mark all as read
+              </button>
+            )}
           </div>
 
-          {staffNotifications.length === 0 ? (
+          {actionError && (
+            <div className="p-3 rounded-lg bg-[#DC5454]/10 border border-[#DC5454]/25 text-xs text-[#DC5454]">
+              {actionError}
+            </div>
+          )}
+
+          {notifications.length === 0 && staffNotifications.length === 0 ? (
             <EmptyState
               icon={Bell}
               title="No pending alerts"
@@ -869,31 +948,41 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
             />
           ) : (
             <div className="bg-white rounded-xl border border-[#E5EAF1] divide-y divide-[#E5EAF1] shadow-[0_1px_2px_rgba(30,58,95,0.04)] overflow-hidden">
-              {staffNotifications.map((item) => (
+              {notifications.map((n) => (
                 <button
-                  key={item.id}
+                  key={n.id}
                   type="button"
-                  onClick={() => onRequestClick(item.id)}
-                  className="w-full p-4 sm:p-5 text-left hover:bg-[#F5F7FB] transition-colors flex items-start gap-3.5"
+                  onClick={() => {
+                    onMarkNotificationRead?.(n.id);
+                    if (n.requestId) onRequestClick(n.requestId);
+                  }}
+                  className={`w-full p-4 sm:p-5 text-left hover:bg-[#F5F7FB] transition-colors flex items-start gap-3.5 ${
+                    !n.isRead ? 'bg-[#3156A5]/[0.03]' : ''
+                  }`}
                 >
                   <span
                     className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                      item.tone === 'warning'
-                        ? 'bg-[#D99A28]'
-                        : item.tone === 'royal'
-                        ? 'bg-[#3156A5]'
-                        : 'bg-[#1E3A5F]'
+                      !n.isRead ? 'bg-[#3156A5]' : 'bg-[#CBD5E1]'
                     }`}
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#1F2937]">{item.title}</span>
-                      <StatusBadge status={item.status} size="sm" />
+                      <span className="text-sm font-semibold text-[#1F2937]">{n.title}</span>
+                      <span className="text-[11px] text-[#64748B]">
+                        {new Date(n.createdAt).toLocaleString('en-GB', {
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
                     </div>
-                    <p className="text-xs text-[#64748B] mt-1 leading-relaxed">{item.message}</p>
-                    <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#3156A5]">
-                      Open {item.id} <ArrowRight className="w-3 h-3" />
-                    </span>
+                    <p className="text-xs text-[#64748B] mt-1 leading-relaxed">{n.message}</p>
+                    {n.requestId && (
+                      <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#3156A5]">
+                        Open {n.requestId} <ArrowRight className="w-3 h-3" />
+                      </span>
+                    )}
                   </div>
                 </button>
               ))}
@@ -1031,6 +1120,12 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
               />
             </div>
 
+            {actionError && (
+              <div className="p-3 rounded-lg bg-[#DC5454]/10 border border-[#DC5454]/25 text-xs text-[#DC5454]">
+                {actionError}
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5EAF1]">
               <button
                 type="button"
@@ -1044,14 +1139,15 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
               </button>
               <button
                 type="button"
+                disabled={actionLoading}
                 onClick={handleConfirmAction}
-                className={`px-4 py-2 rounded-lg text-white text-xs font-semibold ${
+                className={`px-4 py-2 rounded-lg text-white text-xs font-semibold disabled:opacity-50 ${
                   actionType === 'request_docs'
                     ? 'bg-[#D99A28] hover:bg-[#B8801C]'
                     : 'bg-[#3156A5] hover:bg-[#27468A]'
                 }`}
               >
-                Confirm
+                {actionLoading ? 'Saving...' : 'Confirm'}
               </button>
             </div>
           </div>

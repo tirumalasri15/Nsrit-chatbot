@@ -15,7 +15,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import { VerifiedCertificate } from '../../types';
-import { DataStore } from '../../services/store';
+import { apiClient } from '../../services/apiClient';
 import { NSRITLogo } from '../common/NSRITLogo';
 
 interface PublicVerificationViewProps {
@@ -32,33 +32,31 @@ export const PublicVerificationView: React.FC<PublicVerificationViewProps> = ({
   const [query, setQuery] = useState(initialCertNumber || '');
   const [result, setResult] = useState<VerifiedCertificate | null | 'NOT_FOUND'>(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+
+  const runVerification = async (serial: string) => {
+    const clean = serial.trim();
+    if (!clean) return;
+    setIsSearching(true);
+    setHasSearched(true);
+    const res = await apiClient.verifyCertificatePublic(clean);
+    setResult(res || 'NOT_FOUND');
+    setIsSearching(false);
+  };
 
   useEffect(() => {
     if (initialCertNumber) {
       setQuery(initialCertNumber);
-      const res = DataStore.verifyCertificateByNumber(initialCertNumber);
-      setResult(res || 'NOT_FOUND');
-      setHasSearched(true);
+      runVerification(initialCertNumber);
     }
   }, [initialCertNumber]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!query.trim()) return;
-    setHasSearched(true);
-    const res = DataStore.verifyCertificateByNumber(query);
-    if (res) {
-      setResult(res);
-    } else {
-      setResult('NOT_FOUND');
-    }
+    runVerification(query);
   };
 
-  const sampleCertificates = [
-    'NSRIT-PC-2026-001245',
-    'NSRIT-CMM-2026-003891',
-    'NSRIT-PC-2025-000842',
-  ];
+  const sampleCertificates: string[] = [];
 
   return (
     <div className="min-h-screen bg-[#F5F7FB] flex flex-col font-sans">
@@ -116,32 +114,34 @@ export const PublicVerificationView: React.FC<PublicVerificationViewProps> = ({
             </div>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-lg bg-[#3156A5] hover:bg-[#27468A] text-white font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shrink-0"
+              disabled={isSearching}
+              className="px-5 py-2.5 rounded-lg bg-[#3156A5] hover:bg-[#27468A] disabled:opacity-50 text-white font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shrink-0"
             >
               <ShieldCheck className="w-4 h-4" />
-              <span>Verify Credential</span>
+              <span>{isSearching ? 'Verifying...' : 'Verify Credential'}</span>
             </button>
           </form>
 
-          {/* Preset Samples */}
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span className="font-medium text-slate-400">Quick Test Samples:</span>
-            {sampleCertificates.map((cert) => (
-              <button
-                key={cert}
-                type="button"
-                onClick={() => {
-                  setQuery(cert);
-                  const res = DataStore.verifyCertificateByNumber(cert);
-                  setResult(res || 'NOT_FOUND');
-                  setHasSearched(true);
-                }}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-blue-700 font-mono text-xs border border-slate-200 font-medium transition-colors"
-              >
-                {cert}
-              </button>
-            ))}
-          </div>
+          {sampleCertificates.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              {sampleCertificates.map((cert) => (
+                <button
+                  key={cert}
+                  type="button"
+                  onClick={() => {
+                    setQuery(cert);
+                    runVerification(cert);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-blue-700 font-mono text-xs border border-slate-200 font-medium transition-colors"
+                >
+                  {cert}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="mt-3 text-[11px] text-[#64748B]">
+            Verification queries the live NSRIT Examination Cell credential registry.
+          </p>
         </div>
 
         {/* Search Results */}

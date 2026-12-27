@@ -20,20 +20,30 @@ import {
 } from 'lucide-react';
 import { StudentProfile, ServiceItem, ServiceRequest, UploadedDocument } from '../../types';
 import { NSRIT_SERVICES } from '../../data/servicesData';
-import { DataStore } from '../../services/store';
+import { apiClient } from '../../services/apiClient';
 
 interface ApplyServiceModalProps {
   isOpen: boolean;
   onClose: () => void;
   student: StudentProfile;
+  services?: ServiceItem[];
   initialServiceId?: string;
   onSuccess: (newRequest: ServiceRequest) => void;
+}
+
+interface PendingUploadItem {
+  id: string;
+  docKey: string;
+  label: string;
+  file: File;
+  sizeLabel: string;
 }
 
 export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
   isOpen,
   onClose,
   student,
+  services = NSRIT_SERVICES,
   initialServiceId,
   onSuccess,
 }) => {
@@ -53,9 +63,12 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
   const [purpose, setPurpose] = useState('Campus Placement / Higher Studies');
   const [specificNotes, setSpecificNotes] = useState('');
 
-  // Step 3 Uploaded documents
+  // Step 3 Uploaded documents (queued File objects uploaded securely to Supabase Storage on submit)
+  const [pendingFiles, setPendingFiles] = useState<PendingUploadItem[]>([]);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedDocument[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [declarationChecked, setDeclarationChecked] = useState(false);
 
   // Step 5 Result
@@ -67,7 +80,9 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
     }
     if (isOpen) {
       setStep(1);
+      setPendingFiles([]);
       setUploadedFiles([]);
+      setSubmitError(null);
       setDeclarationChecked(false);
       setCreatedRequest(null);
     }
@@ -75,82 +90,110 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
 
   if (!isOpen) return null;
 
+  const availableServices = services.length > 0 ? services : NSRIT_SERVICES;
   const currentService: ServiceItem =
-    NSRIT_SERVICES.find((s) => s.id === selectedServiceId) || NSRIT_SERVICES[0];
+    availableServices.find((s) => s.id === selectedServiceId || s.code === selectedServiceId) ||
+    availableServices[0];
 
-  const handleSimulatedFileUpload = (label: string, e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelection = (label: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
+    setSubmitError(null);
+
+    const file = files[0];
+    if (file.size > 4 * 1024 * 1024) {
+      setSubmitError('Each uploaded document must be 4 MB or smaller.');
+      return;
+    }
+
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (!['pdf', 'jpg', 'jpeg', 'png'].includes(ext)) {
+      setSubmitError('Only PDF, JPG, JPEG, and PNG documents are supported.');
+      return;
+    }
 
     setIsUploading(true);
-    setTimeout(() => {
-      const file = files[0];
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'pdf';
-      const newDoc: UploadedDocument = {
-        id: `doc_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    const id = `pending_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const sizeLabel =
+      file.size < 1024 * 1024
+        ? `${Math.max(1, Math.round(file.size / 1024))} KB`
+        : `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+    const docKey = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 64);
+
+    setPendingFiles((prev) => [...prev.filter((p) => p.label !== label), { id, docKey, label, file, sizeLabel }]);
+    setUploadedFiles((prev) => [
+      ...prev.filter((d) => d.label !== label),
+      {
+        id,
+        docKey,
         name: file.name,
-        size: `${(file.size / (1024 * 1024)).toFixed(2)} MB`,
+        size: sizeLabel,
         type: ext === 'png' || ext === 'jpg' || ext === 'jpeg' ? 'jpg' : 'pdf',
         uploadedAt: new Date().toISOString(),
         status: 'uploaded',
         label,
-      };
-
-      setUploadedFiles((prev) => [...prev, newDoc]);
-      setIsUploading(false);
-    }, 600);
+      },
+    ]);
+    setIsUploading(false);
   };
 
   const handleRemoveFile = (docId: string) => {
+    setPendingFiles((prev) => prev.filter((p) => p.id !== docId));
     setUploadedFiles((prev) => prev.filter((d) => d.id !== docId));
   };
 
   const calculateFee = () => {
-    if (currentService.id === 'transcript') {
+    if (currentService.code === 'NSRIT-TR' || currentService.id === 'transcript') {
       return currentService.fee * transcriptSets;
     }
     return currentService.fee;
   };
 
-  const handleSubmitApplication = () => {
-    const feeAmount = calculateFee();
-    const newReq = DataStore.createRequest({
-      studentId: student.id,
-      studentName: student.name,
-      rollNumber: student.rollNumber,
-      branch: student.branch,
-      year: student.year,
-      regulation: student.regulation,
-      serviceId: currentService.id,
-      serviceName:
-        currentService.id === 'transcript'
-          ? `Transcript (${transcriptSets} Sets)`
-          : currentService.name,
-      serviceCode: currentService.code,
-      status: 'Submitted',
-      documents: uploadedFiles,
-      assignedTo: 'Dr. K. V. Ramana Rao',
-      deliveryMode,
-      deliveryAddress: deliveryMode === 'Speed Post / Courier' ? address : 'Room 104 Counter, NSRIT',
-      purpose,
-      extraDetails: {
-        semester: selectedSemester,
-        examType,
-        transcriptSets,
-        transcriptAgency,
-        specificNotes,
-      },
-      payment: {
-        amount: feeAmount,
-        status: 'Paid',
-        reference: `TXN-NSRIT-${Math.floor(100000 + Math.random() * 900000)}`,
-        date: new Date().toISOString().split('T')[0],
-      },
-    });
+  const handleSubmitApplication = async () => {
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      const { application } = await apiClient.createApplication({
+        serviceCode: currentService.code,
+        deliveryMode: deliveryMode === 'Speed Post / Courier' ? 'post' : 'collection',
+        deliveryAddress: deliveryMode === 'Speed Post / Courier' ? address : 'Room 104 Counter, NSRIT',
+        purpose,
+        details: {
+          serviceId: currentService.id,
+          serviceName:
+            currentService.code === 'NSRIT-TR'
+              ? `Transcript (${transcriptSets} Sets)`
+              : currentService.name,
+          phone,
+          year: student.year,
+          regulation: student.regulation,
+          semester: selectedSemester,
+          examType,
+          transcriptSets,
+          transcriptAgency,
+          specificNotes,
+        },
+      });
 
-    setCreatedRequest(newReq);
-    setStep(5);
-    onSuccess(newReq);
+      let latestApp = application;
+      for (const item of pendingFiles) {
+        const uploadedRes = await apiClient.uploadApplicationDocument(
+          application.id,
+          item.file,
+          item.label,
+          item.docKey
+        );
+        latestApp = uploadedRes.application;
+      }
+
+      setCreatedRequest(latestApp);
+      setStep(5);
+      onSuccess(latestApp);
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Failed to submit application. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -357,8 +400,8 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
                   onChange={(e) => setSelectedServiceId(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-900 bg-white focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 >
-                  {NSRIT_SERVICES.map((svc) => (
-                    <option key={svc.id} value={svc.id}>
+                  {availableServices.map((svc) => (
+                    <option key={svc.code} value={svc.id}>
                       {svc.code} - {svc.name} (Fee: ₹{svc.fee})
                     </option>
                   ))}
@@ -531,7 +574,7 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
                             <span>{reqDoc}</span>
                           </p>
                           <span className="text-[10px] text-slate-400">
-                            Accepted: PDF, JPG, PNG (Max 5MB)
+                            Accepted: PDF, JPG, PNG (Max 4MB)
                           </span>
                         </div>
 
@@ -556,7 +599,7 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
                               type="file"
                               accept=".pdf,.jpg,.jpeg,.png"
                               className="hidden"
-                              onChange={(e) => handleSimulatedFileUpload(reqDoc, e)}
+                              onChange={(e) => handleFileSelection(reqDoc, e)}
                             />
                           </label>
                         )}
@@ -655,6 +698,13 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
                   </span>
                 </label>
               </div>
+
+              {submitError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{submitError}</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -738,11 +788,11 @@ export const ApplyServiceModal: React.FC<ApplyServiceModalProps> = ({
               <button
                 type="button"
                 onClick={handleSubmitApplication}
-                disabled={!declarationChecked}
+                disabled={!declarationChecked || submitting}
                 className="px-6 py-2 rounded-lg bg-[#16845B] hover:bg-[#126B4A] disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
                 <Check className="w-4 h-4" />
-                <span>Submit & Pay ₹{calculateFee()}</span>
+                <span>{submitting ? 'Submitting & Uploading...' : `Submit & Pay ₹${calculateFee()}`}</span>
               </button>
             )}
           </div>

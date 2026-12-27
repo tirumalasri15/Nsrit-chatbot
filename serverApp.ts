@@ -1,7 +1,6 @@
-import express, { type NextFunction, type Request, type Response } from "express";
+import express, { type Request, type Response } from "express";
 import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
-import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { NSRIT_NOTICES, NSRIT_SERVICES } from "./src/data/servicesData.js";
 import { UPLOADED_STUDENTS } from "./src/data/uploadedStudents.js";
 import {
@@ -11,111 +10,24 @@ import {
   answerQueryDeterministically,
 } from "./src/utils/emsKnowledge.js";
 import type { NoticeItem, StudentProfile } from "./src/types.js";
+import {
+  getSupabaseAdmin,
+  requireAuth,
+  resolveOptionalAuthProfile,
+  type AppRole,
+  type AuthenticatedRequest,
+} from "./server/supabaseAdmin.js";
+import { getVapidConfig, processScheduledNotifications } from "./server/notifications.js";
+import { getEmailProvider } from "./server/emailProvider.js";
+import { createCircularsRouter } from "./server/routes/circulars.js";
+import { createNotificationsRouter } from "./server/routes/notifications.js";
+import { createApplicationsRouter } from "./server/routes/applications.js";
+import { createCertificatesAndServicesRouter } from "./server/routes/certificates.js";
+import { createDocumentsRouter } from "./server/routes/documents.js";
+import { loadScopedChatKnowledge } from "./server/chatContext.js";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config();
-
-export type AppRole = "student" | "staff" | "coe";
-
-export interface ProfileRow {
-  id: string;
-  full_name: string;
-  email: string | null;
-  role: AppRole;
-  roll_number: string | null;
-  branch_code: string | null;
-  phone: string | null;
-  active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface AuthenticatedRequest extends Request {
-  authUser?: User;
-  userProfile?: ProfileRow;
-}
-
-let cachedSupabaseAdmin: SupabaseClient | null = null;
-
-function getSupabaseAdmin(): SupabaseClient | null {
-  if (cachedSupabaseAdmin) return cachedSupabaseAdmin;
-  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!supabaseUrl || !serviceRoleKey) return null;
-
-  cachedSupabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  });
-  return cachedSupabaseAdmin;
-}
-
-export function requireAuth(allowedRoles?: AppRole[]) {
-  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const supabase = getSupabaseAdmin();
-    if (!supabase) {
-      res.status(503).json({
-        error: "Server authentication is not configured (missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY).",
-      });
-      return;
-    }
-
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.toLowerCase().startsWith("bearer ")) {
-      res.status(401).json({ error: "Missing or invalid Authorization header." });
-      return;
-    }
-
-    const token = authHeader.slice(7).trim();
-    if (!token) {
-      res.status(401).json({ error: "Missing bearer token." });
-      return;
-    }
-
-    try {
-      const { data, error } = await supabase.auth.getUser(token);
-      if (error || !data?.user) {
-        res.status(401).json({ error: "Invalid or expired session token." });
-        return;
-      }
-
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("id, full_name, email, role, roll_number, branch_code, phone, active, created_at, updated_at")
-        .eq("id", data.user.id)
-        .maybeSingle<ProfileRow>();
-
-      if (profileError) {
-        res.status(500).json({ error: "Failed to verify user profile." });
-        return;
-      }
-
-      if (!profile) {
-        res.status(403).json({ error: "User profile not found." });
-        return;
-      }
-
-      if (!profile.active) {
-        res.status(403).json({ error: "Account is inactive." });
-        return;
-      }
-
-      if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(profile.role)) {
-        res.status(403).json({ error: "Forbidden: insufficient role permissions." });
-        return;
-      }
-
-      const authReq = req as AuthenticatedRequest;
-      authReq.authUser = data.user;
-      authReq.userProfile = profile;
-      next();
-    } catch {
-      res.status(500).json({ error: "Authentication check failed." });
-    }
-  };
-}
 
 // In-memory rate limiter for /api/auth/resolve (10 requests/min per IP)
 const RESOLVE_WINDOW_MS = 60_000;
@@ -152,14 +64,45 @@ export function createApiApp(): express.Express {
 
   // Health check endpoint
   app.get("/api/health", (_req, res) => {
+    const vapid = getVapidConfig();
+    const email = getEmailProvider();
     res.json({
       status: "ok",
       service: "NSRIT Examination Management System (EMS)",
       authConfigured: Boolean(getSupabaseAdmin()),
       aiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      pushConfigured: vapid.configured,
+      emailProvider: email.name,
+      emailConfigured: email.isConfigured,
       timestamp: new Date().toISOString(),
     });
   });
+
+  // Vercel Cron trigger for scheduled notifications (secured via CRON_SECRET when set)
+  app.get("/api/cron/notifications", async (req, res) => {
+    const cronSecret = process.env.CRON_SECRET?.trim();
+    const authHeader = req.headers.authorization || "";
+    const bearer = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
+
+    if (cronSecret && bearer !== cronSecret) {
+      return res.status(401).json({ error: "Unauthorized cron invocation." });
+    }
+
+    const supabase = getSupabaseAdmin();
+    if (!supabase) {
+      return res.status(503).json({ error: "Database service unavailable." });
+    }
+
+    const stats = await processScheduledNotifications(supabase);
+    return res.json({ ok: true, ...stats });
+  });
+
+  // Feature API routers
+  app.use("/api/circulars", createCircularsRouter());
+  app.use("/api/documents", createDocumentsRouter());
+  app.use("/api/notifications", createNotificationsRouter());
+  app.use("/api", createApplicationsRouter());
+  app.use("/api", createCertificatesAndServicesRouter());
 
   // Current authenticated user's profile
   app.get("/api/auth/me", requireAuth(), (req, res) => {
@@ -315,47 +258,147 @@ export function createApiApp(): express.Express {
     res.json({ ok: true, role: authReq.userProfile?.role, userId: authReq.userProfile?.id });
   });
 
-  // Server-side Gemini API proxy for EMS Assistant
+  // Server-side Gemini API proxy for EMS Assistant (role-safe Supabase notices & uploaded docs)
   app.post("/api/chat", async (req, res) => {
     try {
-      const { message, history, studentContext, notices, students } = req.body;
+      const { message, history } = req.body;
 
       if (!message || typeof message !== "string") {
         return res.status(400).json({ error: "Message is required." });
       }
 
-      const noticeMap = new Map<string, NoticeItem>();
-      for (const n of NSRIT_NOTICES) {
-        noticeMap.set(n.id || n.title, n);
-      }
-      if (Array.isArray(notices)) {
-        for (const n of notices) {
-          if (n && n.title) noticeMap.set(n.id || n.title, n);
-        }
-      }
-      const activeNotices = Array.from(noticeMap.values());
+      const supabase = getSupabaseAdmin();
+      const authProfile = await resolveOptionalAuthProfile(req);
+      const scopedKnowledge = await loadScopedChatKnowledge(supabase, authProfile, message);
 
-      const studentMap = new Map<string, StudentProfile>();
-      for (const s of UPLOADED_STUDENTS) {
-        studentMap.set(s.rollNumber.toUpperCase(), s);
+      // Load student's own applications only when authenticated as a student
+      let verifiedStudentContext: any = null;
+      if (supabase && authProfile?.role === "student") {
+        const { data: ownApps } = await supabase
+          .from("applications")
+          .select("id, service_code, status, certificate_number, remarks, created_at, updated_at")
+          .eq("student_id", authProfile.id)
+          .order("updated_at", { ascending: false })
+          .limit(10);
+        verifiedStudentContext = {
+          name: authProfile.full_name,
+          rollNumber: authProfile.roll_number || "N/A",
+          branch: authProfile.branch_code || "N/A",
+          requests: ownApps || [],
+        };
       }
-      if (Array.isArray(students)) {
-        for (const s of students) {
-          if (s && s.rollNumber) studentMap.set(s.rollNumber.toUpperCase(), s);
+
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayReadable = new Date().toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+
+      const servicesGuideText = NSRIT_SERVICES.map(
+        (s) =>
+          `- ${s.name} (${s.code}): ₹${s.fee}, ${s.estimatedTime}. Docs: ${s.requiredDocuments.slice(0, 3).join(", ")}.`
+      ).join("\n");
+
+      // Role safety: NEVER expose student personal data to public/unauthenticated chats
+      let roleSpecificDataBlock = "";
+      if (authProfile?.role === "student" && verifiedStudentContext) {
+        roleSpecificDataBlock = `
+AUTHENTICATED STUDENT CONTEXT:
+Student: ${verifiedStudentContext.name} (${verifiedStudentContext.rollNumber}, Branch: ${verifiedStudentContext.branch})
+Own Applications: ${
+          verifiedStudentContext.requests.length > 0
+            ? JSON.stringify(verifiedStudentContext.requests)
+            : "None"
+        }`;
+      } else if (authProfile?.role === "staff" || authProfile?.role === "coe") {
+        const summaryStats = buildStudentSummaryStats(UPLOADED_STUDENTS);
+        const combinedQueryText = `${message} ${
+          Array.isArray(history) ? history.slice(-2).map((h: any) => h?.text || "").join(" ") : ""
+        }`.toLowerCase();
+        const needsStudentRoster =
+          /\b\d{2}[a-z0-9]{4}\d{2}[a-z0-9]{2}\b/i.test(combinedQueryText) ||
+          /\b(student|students|cgpa|gpa|topper|rank|branch|cse|ece|eee|csm|csd|ce|me|honors|minors|roll|phone|email|list|find|search|who|average|count|highest|lowest)\b/.test(
+            combinedQueryText
+          );
+        const compactStudentsTable = needsStudentRoster
+          ? formatCompactStudentsTable(UPLOADED_STUDENTS)
+          : "(Omitted for non-student query; branch summary stats provided above.)";
+
+        roleSpecificDataBlock = `
+AUTHENTICATED OFFICER CONTEXT:
+Officer: ${authProfile.full_name} (${authProfile.role.toUpperCase()})
+
+STUDENT STATS (${summaryStats.total} Total • Avg CGPA ${summaryStats.avgCgpa} • ${summaryStats.male}M / ${summaryStats.female}F):
+${summaryStats.branches
+  .map(
+    (b) =>
+      `- ${b.branchCode}: ${b.count} (${b.male}M/${b.female}F), Avg ${b.avgCgpa}, Top: ${b.topper?.name} (${b.topper?.rollNumber}, ${b.maxCgpa})`
+  )
+  .join("\n")}
+
+STUDENT MASTER RECORDS (ROLL_NO|NAME|BRANCH|YEAR|BATCH|GENDER|CGPA|EMAIL|PHONE|STATUS):
+${compactStudentsTable}`;
+      } else {
+        roleSpecificDataBlock = `
+ACCESS SCOPE:
+Public visitor (not logged in). Do NOT reference, reveal, or guess any private student personal data, roll numbers, CGPA, emails, or phone numbers.`;
+      }
+
+      const systemInstruction = `You are the "EMS Assistant" for the Examination Cell at NSRIT, Visakhapatnam.
+Today's Date: ${todayIso} (${todayReadable})
+
+RESPONSE STYLE (STRICT):
+- Answer directly in **3 to 5 short bullet points** (under **90 words** total unless the user asks for full details).
+- Always finish your sentences and bullets completely — never cut off mid-thought.
+- Format using ONLY: \`### Heading\`, \`- \` bullets, \`**bold**\` key values, and \`\\\`code\\\`\` IDs.
+- NEVER output Markdown tables (\`| ... |\`) or intro/outro filler.
+
+SOURCE & CITATION RULES (MANDATORY):
+1. Always state where the answer came from (**notice/document title + date**), e.g. *(Source: Circular Title, DD Mon YYYY)*.
+2. Use ONLY verified facts from LATEST NOTICES, UPLOADED DOCUMENTS, and the service/user context below.
+3. If the information is not found in LATEST NOTICES or UPLOADED DOCUMENTS (or the user's authorized records), reply explicitly: "I don't see this in the notices." instead of guessing.
+${roleSpecificDataBlock}
+
+LATEST NOTICES (newest first, max 30):
+${scopedKnowledge.noticesSection}
+
+UPLOADED DOCUMENTS (newest first, relevant chunks):
+${scopedKnowledge.documentsSection}
+
+CERTIFICATE & SERVICE CATALOG:
+${servicesGuideText}`;
+
+      const buildFallbackReply = (): string => {
+        const noticeItemsForFallback: NoticeItem[] = scopedKnowledge.notices.map((n, idx) => ({
+          id: `scoped-${idx}`,
+          date: n.date,
+          title: n.title,
+          tag: n.category,
+          description: n.body,
+        }));
+        const fallbackStudents =
+          authProfile?.role === "staff" || authProfile?.role === "coe" ? UPLOADED_STUDENTS : [];
+        const fallback = answerQueryDeterministically(
+          message,
+          noticeItemsForFallback,
+          fallbackStudents,
+          verifiedStudentContext,
+          verifiedStudentContext?.requests || []
+        );
+        if (
+          fallback.includes("try asking:") ||
+          fallback.includes("Database Scope Summary")
+        ) {
+          return "I don't see this in the notices. Please check with the Examination Cell (Room 104, examcell@nsrit.edu.in).";
         }
-      }
-      const allStudents = Array.from(studentMap.values());
+        return fallback;
+      };
 
       const apiKey = process.env.GEMINI_API_KEY?.trim();
       if (!apiKey) {
         return res.json({
-          reply: answerQueryDeterministically(
-            message,
-            activeNotices,
-            allStudents,
-            studentContext,
-            studentContext?.requests || []
-          ),
+          reply: buildFallbackReply(),
           source: "fallback",
         });
       }
@@ -368,73 +411,6 @@ export function createApiApp(): express.Express {
           },
         },
       });
-
-      const formattedNoticesText = formatFullCircularsText(activeNotices);
-      const summaryStats = buildStudentSummaryStats(allStudents);
-
-      const combinedQueryText = `${message} ${
-        Array.isArray(history) ? history.slice(-2).map((h: any) => h?.text || "").join(" ") : ""
-      }`.toLowerCase();
-      const needsStudentRoster =
-        /\b\d{2}[a-z0-9]{4}\d{2}[a-z0-9]{2}\b/i.test(combinedQueryText) ||
-        /\b(student|students|cgpa|gpa|topper|rank|branch|cse|ece|eee|csm|csd|ce|me|honors|minors|roll|phone|email|list|find|search|who|average|count|highest|lowest)\b/.test(
-          combinedQueryText
-        );
-      const compactStudentsTable = needsStudentRoster
-        ? formatCompactStudentsTable(allStudents)
-        : "(Omitted for non-student query; branch summary stats provided above.)";
-
-      const servicesGuideText = NSRIT_SERVICES.map(
-        (s) =>
-          `- ${s.name} (${s.code}): ₹${s.fee}, ${s.estimatedTime}. Docs: ${s.requiredDocuments.slice(0, 3).join(", ")}.`
-      ).join("\n");
-
-      const systemInstruction = `You are the "EMS Assistant" for the Examination Cell at NSRIT, Visakhapatnam.
-
-RESPONSE STYLE (STRICT):
-- Answer directly in **3 to 5 short bullet points** (under **90 words** total unless the user asks for full details).
-- Always finish your sentences and bullets completely — never cut off mid-thought.
-- Show ONLY the essential facts: exact dates, fees, roll no, CGPA, or required documents.
-- Format using ONLY: \`### Heading\`, \`- \` bullets, \`**bold**\` key values, and \`\\\`code\\\`\` IDs.
-- NEVER output Markdown tables (\`| ... |\`), intro/outro filler, or boilerplate ("Copy To", "Office of the Controller of Examinations").
-- For lists, show at most 5 items (1 short line each) plus total count if more exist.
-
-LOGGED-IN STUDENT CONTEXT:
-${
-  studentContext
-    ? `Student: ${studentContext.name || "N/A"} (${studentContext.rollNumber || "N/A"}, ${studentContext.branch || "N/A"}, ${studentContext.year || "N/A"}, ${studentContext.regulation || "N/A"})
-Requests: ${
-        studentContext.requests && studentContext.requests.length > 0
-          ? JSON.stringify(studentContext.requests)
-          : "None"
-      }`
-    : "Guest / Public Query"
-}
-
-OFFICIAL CIRCULARS (${activeNotices.length} Total):
-${formattedNoticesText}
-
-STUDENT STATS (${summaryStats.total} Total • Avg CGPA ${summaryStats.avgCgpa} • ${summaryStats.male}M / ${summaryStats.female}F):
-${summaryStats.branches
-  .map(
-    (b) =>
-      `- ${b.branchCode}: ${b.count} (${b.male}M/${b.female}F), Avg ${b.avgCgpa}, Top: ${b.topper?.name} (${b.topper?.rollNumber}, ${b.maxCgpa})`
-  )
-  .join("\n")}
-Top 10 Overall:
-${summaryStats.overallToppers
-  .map((t, i) => `${i + 1}. ${t.name} (${t.rollNumber}, ${t.branchCode}) ${t.cgpa.toFixed(2)}`)
-  .join("\n")}
-
-STUDENT MASTER RECORDS (ROLL_NO|NAME|BRANCH|YEAR|BATCH|GENDER|CGPA|EMAIL|PHONE|STATUS):
-${compactStudentsTable}
-
-CERTIFICATE & SERVICE CATALOG:
-${servicesGuideText}
-
-RULES:
-1. Use ONLY verified facts from the circulars, student records, and service catalog above.
-2. Never invent roll numbers, dates, fees, or statuses. If not found, reply in 1 line and direct to Room 104 (examcell@nsrit.edu.in).`;
 
       const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
 
@@ -493,29 +469,23 @@ RULES:
       }
 
       if (!replyText) {
-        console.warn("AI models unreachable or empty, generating deterministic database response.");
-        replyText = answerQueryDeterministically(
-          message,
-          activeNotices,
-          allStudents,
-          studentContext,
-          studentContext?.requests || []
-        );
-        return res.json({ reply: replyText, source: "fallback" });
+        console.warn("AI models unreachable or empty, generating grounded database response.");
+        return res.json({ reply: buildFallbackReply(), source: "fallback" });
       }
 
       return res.json({ reply: replyText, source: "gemini", model: usedModel });
     } catch (err: any) {
-      console.warn("Gemini API Error caught, using deterministic database response:", err.message || err);
-      const fallbackReply = answerQueryDeterministically(
-        req.body?.message || "",
-        Array.isArray(req.body?.notices) && req.body.notices.length > 0 ? req.body.notices : NSRIT_NOTICES,
-        Array.isArray(req.body?.students) && req.body.students.length > 0 ? req.body.students : UPLOADED_STUDENTS,
-        req.body?.studentContext,
-        req.body?.studentContext?.requests || []
-      );
-      return res.json({ reply: fallbackReply });
+      console.warn("Chat route error caught:", err.message || err);
+      return res.json({
+        reply: "I don't see this in the notices. Please check with the Examination Cell (Room 104, examcell@nsrit.edu.in).",
+        source: "fallback",
+      });
     }
+  });
+
+  // Consistent JSON 404 for unknown /api routes (avoid falling through to SPA HTML)
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "API endpoint not found." });
   });
 
   return app;

@@ -65,6 +65,8 @@ export type RequestStatus = ApplicationStatus;
 
 export interface UploadedDocument {
   id: string;
+  docId?: string;
+  docKey?: string;
   name: string;
   size: string;
   type: string; // 'pdf' | 'jpg' | 'png'
@@ -73,6 +75,7 @@ export interface UploadedDocument {
   status: 'uploaded' | 'verified' | 'rejected';
   rejectionReason?: string;
   label: string;
+  version?: number;
 }
 
 export interface TimelineEvent {
@@ -230,4 +233,74 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   timestamp: string;
+}
+
+export interface BranchItem {
+  code: string;
+  name: string;
+}
+
+export interface CircularRecord {
+  id: string;
+  title: string;
+  body: string;
+  ref_number?: string | null;
+  category: string;
+  branch_code?: string | null;
+  department_code?: string | null;
+  target_role: 'all' | 'student' | 'staff' | 'coe';
+  target_user_ids?: string[] | null;
+  publication_date: string;
+  expiry_date?: string | null;
+  attachment_path?: string | null;
+  attachment_name?: string | null;
+  attachment_mime?: string | null;
+  attachment_size?: number | null;
+  priority: 'normal' | 'important' | 'urgent';
+  status: 'draft' | 'published' | 'archived';
+  pinned: boolean;
+  created_by?: string | null;
+  created_at: string;
+  updated_at?: string;
+  metadata?: Record<string, any>;
+  isRead?: boolean;
+  readCount?: number;
+}
+
+export interface CircularReader {
+  user_id: string;
+  read_at: string;
+  profiles?: {
+    full_name: string;
+    role: string;
+    roll_number?: string | null;
+    branch_code?: string | null;
+    email?: string | null;
+  } | null;
+}
+
+export interface NotificationRecord {
+  id: string;
+  user_id: string;
+  title: string;
+  message: string;
+  link?: string | null;
+  read: boolean;
+  type: 'info' | 'success' | 'warning' | 'danger';
+  category: string;
+  reference_type?: string | null;
+  reference_id?: string | null;
+  scheduled_for?: string | null;
+  sent_at?: string | null;
+  delivery_status: 'pending' | 'scheduled' | 'sent' | 'failed';
+  created_at: string;
+}
+
+export interface RecipientUser {
+  id: string;
+  full_name: string;
+  email: string | null;
+  role: 'student' | 'staff' | 'coe';
+  roll_number?: string | null;
+  branch_code?: string | null;
 }

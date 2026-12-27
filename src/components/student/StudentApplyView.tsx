@@ -1,21 +1,25 @@
 import React, { useState } from 'react';
 import { Search, ArrowRight, CheckCircle2, Clock } from 'lucide-react';
 import { NSRIT_SERVICES } from '../../data/servicesData';
+import type { ServiceItem } from '../../types';
 import { EmptyState } from '../common/EmptyState';
 
 interface StudentApplyViewProps {
   onApplyService: (serviceId: string) => void;
+  services?: ServiceItem[];
 }
 
 export const StudentApplyView: React.FC<StudentApplyViewProps> = ({
   onApplyService,
+  services = NSRIT_SERVICES,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
 
-  const categories = ['All', ...Array.from(new Set(NSRIT_SERVICES.map((s) => s.category)))];
+  const activeServices = services.length > 0 ? services : NSRIT_SERVICES;
+  const categories = ['All', ...Array.from(new Set(activeServices.map((s) => s.category)))];
 
-  const filteredServices = NSRIT_SERVICES.filter((svc) => {
+  const filteredServices = activeServices.filter((svc) => {
     if (categoryFilter !== 'All' && svc.category !== categoryFilter) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();

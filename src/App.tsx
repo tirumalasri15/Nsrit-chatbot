@@ -9,7 +9,6 @@ import {
 } from 'react-router-dom';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { useNSRITData } from './hooks/useNSRITData';
-import { DataStore } from './services/store';
 import { AuthProvider, useAuth, type AuthRole } from './context/AuthContext';
 import { Header } from './components/common/Header';
 import { LandingPage } from './components/landing/LandingPage';
@@ -66,9 +65,14 @@ function AppShell() {
   const navigate = useNavigate();
   const { profile, signOut } = useAuth();
   const {
+    branches,
+    services,
     students,
     requests,
+    notifications,
+    unreadNotificationsCount,
     certificates,
+    circulars,
     notices,
     auditLogs,
     markNotificationRead,
@@ -86,7 +90,12 @@ function AppShell() {
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [preselectedApplyServiceId, setPreselectedApplyServiceId] = useState<string | undefined>();
-  const [selectedRequestForDetail, setSelectedRequestForDetail] = useState<ServiceRequest | null>(null);
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
+
+  const selectedRequestForDetail = useMemo(
+    () => (selectedRequestId ? getRequestById(selectedRequestId) || null : null),
+    [selectedRequestId, getRequestById]
+  );
 
   const [certModalOpen, setCertModalOpen] = useState(false);
   const [previewCertificate, setPreviewCertificate] = useState<VerifiedCertificate | null>(null);
@@ -95,9 +104,10 @@ function AppShell() {
 
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
-  // Global keyboard shortcut: Cmd/Ctrl + K for Search
+  // Global keyboard shortcut: Cmd/Ctrl + K for Search (authenticated only)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!profile) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsGlobalSearchOpen((prev) => !prev);
@@ -105,7 +115,7 @@ function AppShell() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [profile]);
 
   // Derive StudentProfile for Student Portal & Chatbot from authenticated profile + existing store data
   const activeStudent: StudentProfile | null = useMemo(() => {
@@ -175,16 +185,6 @@ function AppShell() {
     );
   }, [activeStudent, requests]);
 
-  const studentNotifications = useMemo(() => {
-    if (!activeStudent) return [];
-    return DataStore.getNotifications(activeStudent.id);
-  }, [activeStudent, requests, auditLogs]);
-
-  const unreadNotificationsCount = useMemo(
-    () => studentNotifications.filter((n) => !n.isRead).length,
-    [studentNotifications]
-  );
-
   const verificationQueueCount = useMemo(
     () =>
       requests.filter(
@@ -230,7 +230,7 @@ function AppShell() {
   const handleRequestClick = (requestId: string) => {
     const req = getRequestById(requestId);
     if (req) {
-      setSelectedRequestForDetail(req);
+      setSelectedRequestId(req.id);
     }
   };
 
@@ -321,10 +321,10 @@ function AppShell() {
         role={profile?.role || null}
         student={activeStudent}
         admin={activeStaff || activeAdmin}
-        notifications={studentNotifications}
+        notifications={notifications}
         unreadCount={unreadNotificationsCount}
         onMarkNotificationRead={markNotificationRead}
-        onMarkAllNotificationsRead={() => activeStudent && markAllNotificationsRead(activeStudent.id)}
+        onMarkAllNotificationsRead={markAllNotificationsRead}
         onOpenSearch={() => setIsGlobalSearchOpen(true)}
         onOpenAssistant={() => setIsAssistantOpen(true)}
         onOpenProfile={() => {
@@ -337,7 +337,6 @@ function AppShell() {
         onRequestClick={handleRequestClick}
         onNavigateHome={() => navigate('/')}
         onNavigatePublicVerification={() => handleNavigateVerify()}
-        onNavigateServices={() => handleNavigateGuide()}
       />
 
       <div className="flex-1 flex flex-col">
@@ -366,13 +365,17 @@ function AppShell() {
           <Route
             path="/guide"
             element={
-              <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
-                <ServiceGuideView
-                  initialSelectedServiceId={selectedGuideServiceId}
-                  onApplyService={handleOpenApplyModal}
-                  onOpenAssistant={() => setIsAssistantOpen(true)}
-                />
-              </div>
+              profile ? (
+                <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
+                  <ServiceGuideView
+                    initialSelectedServiceId={selectedGuideServiceId}
+                    onApplyService={handleOpenApplyModal}
+                    onOpenAssistant={() => setIsAssistantOpen(true)}
+                  />
+                </div>
+              ) : (
+                <Navigate to="/login/student" replace />
+              )
             }
           />
 
@@ -415,7 +418,10 @@ function AppShell() {
                         )}
 
                         {studentTab === 'apply' && (
-                          <StudentApplyView onApplyService={(id) => handleOpenApplyModal(id)} />
+                          <StudentApplyView
+                            services={services}
+                            onApplyService={(id) => handleOpenApplyModal(id)}
+                          />
                         )}
 
                         {(studentTab === 'requests' || studentTab === 'track') && (
@@ -443,6 +449,7 @@ function AppShell() {
                         {studentTab === 'announcements' && (
                           <StudentAnnouncementsView
                             notices={notices}
+                            circulars={circulars}
                             onOpenAssistant={() => setIsAssistantOpen(true)}
                           />
                         )}
@@ -457,9 +464,9 @@ function AppShell() {
 
                         {studentTab === 'notifications' && (
                           <StudentNotificationsView
-                            notifications={studentNotifications}
+                            notifications={notifications}
                             onMarkRead={markNotificationRead}
-                            onMarkAllRead={() => markAllNotificationsRead(activeStudent.id)}
+                            onMarkAllRead={markAllNotificationsRead}
                             onRequestClick={handleRequestClick}
                           />
                         )}
@@ -488,7 +495,7 @@ function AppShell() {
                       onSelectTab={setStaffTab}
                       staff={activeStaff}
                       verificationCount={verificationQueueCount}
-                      notificationCount={0}
+                      notificationCount={unreadNotificationsCount}
                       isOpenMobile={isMobileSidebarOpen}
                       onCloseMobile={() => setIsMobileSidebarOpen(false)}
                     />
@@ -501,6 +508,9 @@ function AppShell() {
                           certificates={certificates}
                           students={students}
                           auditLogs={auditLogs}
+                          notifications={notifications}
+                          onMarkNotificationRead={markNotificationRead}
+                          onMarkAllNotificationsRead={markAllNotificationsRead}
                           currentTab={staffTab}
                           onSelectTab={setStaffTab}
                           onOpenCertificatePreview={handleOpenCertificatePreview}
@@ -541,10 +551,14 @@ function AppShell() {
                           auditLogs={auditLogs}
                           students={students}
                           notices={notices}
+                          circulars={circulars}
+                          branches={branches}
+                          services={services}
                           currentTab={adminTab}
                           onSelectTab={handleAdminTabSelect}
                           onOpenCertificatePreview={handleOpenCertificatePreview}
                           onOpenAssistant={() => setIsAssistantOpen(true)}
+                          onRequestClick={handleRequestClick}
                         />
                       </div>
                     </main>
@@ -566,9 +580,10 @@ function AppShell() {
           isOpen={isApplyModalOpen}
           onClose={() => setIsApplyModalOpen(false)}
           student={activeStudent}
+          services={services}
           initialServiceId={preselectedApplyServiceId}
           onSuccess={(req) => {
-            setSelectedRequestForDetail(req);
+            setSelectedRequestId(req.id);
             setStudentTab('requests');
           }}
         />
@@ -577,7 +592,7 @@ function AppShell() {
       <RequestDetailModal
         request={selectedRequestForDetail}
         isOpen={!!selectedRequestForDetail}
-        onClose={() => setSelectedRequestForDetail(null)}
+        onClose={() => setSelectedRequestId(null)}
         onOpenCertificatePreview={handleOpenCertificatePreview}
         onOpenReceiptPreview={handleOpenReceiptPreview}
       />
@@ -595,13 +610,15 @@ function AppShell() {
         onClose={() => setIsAssistantOpen(false)}
         student={activeStudent}
         studentRequests={studentRequests}
-        students={students}
+        students={profile?.role === 'staff' || profile?.role === 'coe' ? students : []}
         notices={notices}
       />
 
       <GlobalSearchModal
         isOpen={isGlobalSearchOpen}
         onClose={() => setIsGlobalSearchOpen(false)}
+        userRequests={profile?.role === 'student' ? studentRequests : requests}
+        certificates={certificates}
         onSelectService={(serviceId) => {
           handleNavigateGuide(serviceId);
         }}

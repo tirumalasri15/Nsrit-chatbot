@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 88" role="img" aria-label="NSRIT Red Logo">
+  <rect width="160" height="88" rx="8" fill="#C4121A" />
+  <rect x="6" y="5" width="148" height="7" rx="1.5" fill="#F59E0B" />
+  <text
+    x="80"
+    y="56"
+    text-anchor="middle"
+    fill="#FFFFFF"
+    font-family="'Plus Jakarta Sans', 'Arial Black', 'Helvetica Neue', Arial, sans-serif"
+    font-weight="900"
+    font-size="44"
+    letter-spacing="1.5"
+  >
+    NSRIT
+  </text>
+  <rect x="6" y="70" width="148" height="3" rx="1" fill="#F59E0B" />
+  <rect x="6" y="76" width="148" height="7" rx="1.5" fill="#F59E0B" />
+</svg>

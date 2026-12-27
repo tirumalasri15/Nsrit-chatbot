@@ -21,14 +21,17 @@ import {
   AuditLog,
   StudentProfile,
   NoticeItem,
+  CircularRecord,
+  BranchItem,
+  ServiceItem,
 } from '../../types';
 import { NSRIT_SERVICES, NSRIT_FAQS } from '../../data/servicesData';
 import { StatusBadge } from '../common/StatusBadge';
 import { StatCard } from '../common/StatCard';
 import { EmptyState } from '../common/EmptyState';
 import { ApplicationProgressTracker } from '../common/ApplicationProgressTracker';
-import { StudentAnnouncementsView } from '../student/StudentAnnouncementsView';
-import { DataStore } from '../../services/store';
+import { CoeCircularsAndNotificationsPanel } from './CoeCircularsAndNotificationsPanel';
+import { apiClient } from '../../services/apiClient';
 
 interface AdminDashboardProps {
   admin: AdminProfile;
@@ -37,10 +40,14 @@ interface AdminDashboardProps {
   auditLogs: AuditLog[];
   students?: StudentProfile[];
   notices?: NoticeItem[];
+  circulars?: CircularRecord[];
+  branches?: BranchItem[];
+  services?: ServiceItem[];
   currentTab: string;
   onSelectTab: (tab: string) => void;
   onOpenCertificatePreview: (certNumber: string) => void;
   onOpenAssistant?: () => void;
+  onRequestClick?: (requestId: string) => void;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -49,11 +56,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   certificates,
   auditLogs,
   students = [],
-  notices = [],
+  circulars = [],
+  branches = [],
+  services = NSRIT_SERVICES,
   currentTab,
   onSelectTab,
   onOpenCertificatePreview,
   onOpenAssistant,
+  onRequestClick,
 }) => {
   // Filters
   const [statusFilter, setStatusFilter] = useState<string>('All');
@@ -68,6 +78,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [targetStatus, setTargetStatus] = useState<RequestStatus>('Under Verification');
   const [officerRemarks, setOfficerRemarks] = useState('');
   const [customCertNumber, setCustomCertNumber] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
 
   // Computed metrics strictly from live props
   const waitingForApproval = requests.filter(
@@ -113,6 +125,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setSelectedRequest(req);
     setActionModalType(type);
     setOfficerRemarks('');
+    setActionError(null);
     if (newStatus) {
       setTargetStatus(newStatus);
       if (newStatus === 'Ready') {
@@ -122,35 +135,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleExecuteStatusUpdate = () => {
+  const handleExecuteStatusUpdate = async () => {
     if (!selectedRequest) return;
+    setActionLoading(true);
+    setActionError(null);
 
-    if (actionModalType === 'request_docs') {
-      DataStore.updateRequestStatus(
-        selectedRequest.id,
-        'Documents Required',
-        admin.name,
-        officerRemarks || 'Additional document scan required by Examination Cell.'
-      );
-    } else if (actionModalType === 'reject') {
-      DataStore.updateRequestStatus(
-        selectedRequest.id,
-        'Rejected',
-        admin.name,
-        officerRemarks || 'Application rejected due to eligibility non-compliance.'
-      );
-    } else {
-      DataStore.updateRequestStatus(
-        selectedRequest.id,
-        targetStatus,
-        admin.name,
-        officerRemarks || `Application moved to ${targetStatus}.`,
-        targetStatus === 'Ready' ? customCertNumber : undefined
-      );
+    try {
+      if (actionModalType === 'request_docs') {
+        await apiClient.updateApplicationStatus(
+          selectedRequest.id,
+          'Documents Required',
+          officerRemarks || 'Additional document scan required by Examination Cell.'
+        );
+      } else if (actionModalType === 'reject') {
+        await apiClient.updateApplicationStatus(
+          selectedRequest.id,
+          'Rejected',
+          officerRemarks || 'Application rejected due to eligibility non-compliance.'
+        );
+      } else {
+        await apiClient.updateApplicationStatus(
+          selectedRequest.id,
+          targetStatus,
+          officerRemarks || `Application moved to ${targetStatus}.`
+        );
+      }
+
+      setActionModalType(null);
+      setSelectedRequest(null);
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to update application status.');
+    } finally {
+      setActionLoading(false);
     }
-
-    setActionModalType(null);
-    setSelectedRequest(null);
   };
 
   const renderRowActions = (req: ServiceRequest) => (
@@ -234,6 +251,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           className="px-2 py-1 rounded-md bg-[#F5F7FB] border border-[#E5EAF1] text-[#1E3A5F] font-semibold text-[11px] hover:bg-[#EEF2F8] transition-colors"
         >
           View
+        </button>
+      )}
+      {onRequestClick && (
+        <button
+          type="button"
+          onClick={() => onRequestClick(req.id)}
+          className="px-2 py-1 rounded-md bg-white border border-[#E5EAF1] text-[#3156A5] font-semibold text-[11px] hover:bg-[#F5F7FB] transition-colors"
+        >
+          Docs
         </button>
       )}
     </div>
@@ -744,14 +770,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           );
         })()}
 
-      {/* TAB: ANNOUNCEMENTS */}
+      {/* TAB: ANNOUNCEMENTS & CIRCULAR MANAGEMENT */}
       {currentTab === 'announcements' && (
-        <StudentAnnouncementsView
-          notices={notices}
-          onOpenAssistant={onOpenAssistant}
-          title="Examination Announcements"
-          subtitle="Published circulars and notifications from the Office of the Controller of Examinations."
-        />
+        <CoeCircularsAndNotificationsPanel circulars={circulars} branches={branches} />
       )}
 
       {/* TAB: HELP DESK */}
@@ -871,8 +892,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5EAF1]">
-                  {NSRIT_SERVICES.map((svc) => (
-                    <tr key={svc.id} className="hover:bg-[#F5F7FB]">
+                  {services.map((svc) => (
+                    <tr key={svc.code} className="hover:bg-[#F5F7FB]">
                       <td className="px-5 py-3 font-mono font-semibold text-[#3156A5]">
                         {svc.code}
                       </td>
@@ -1222,6 +1243,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               />
             </div>
 
+            {actionError && (
+              <div className="p-3 rounded-lg bg-[#DC5454]/10 border border-[#DC5454]/25 text-xs text-[#DC5454]">
+                {actionError}
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5EAF1]">
               <button
                 type="button"
@@ -1232,8 +1259,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
               <button
                 type="button"
+                disabled={actionLoading}
                 onClick={handleExecuteStatusUpdate}
-                className={`px-4 py-2 rounded-lg text-white text-xs font-semibold ${
+                className={`px-4 py-2 rounded-lg text-white text-xs font-semibold disabled:opacity-50 ${
                   actionModalType === 'reject'
                     ? 'bg-[#DC5454] hover:bg-[#B83B3B]'
                     : actionModalType === 'request_docs'
@@ -1241,7 +1269,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     : 'bg-[#3156A5] hover:bg-[#27468A]'
                 }`}
               >
-                Confirm Action
+                {actionLoading ? 'Updating...' : 'Confirm Action'}
               </button>
             </div>
           </div>

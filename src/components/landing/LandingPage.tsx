@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { NSRITLogo } from '../common/NSRITLogo';
 import { VerifiedCertificate } from '../../types';
-import { DataStore } from '../../services/store';
+import { apiClient } from '../../services/apiClient';
 
 interface LandingPageProps {
   onOpenLogin: () => void;
@@ -95,10 +95,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [quickCertQuery, setQuickCertQuery] = useState('');
   const [quickVerifyResult, setQuickVerifyResult] = useState<VerifiedCertificate | null | 'NOT_FOUND'>(null);
 
-  const handleQuickVerify = (e: React.FormEvent) => {
+  const handleQuickVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickCertQuery.trim()) return;
-    const res = DataStore.verifyCertificateByNumber(quickCertQuery);
+    const res = await apiClient.verifyCertificatePublic(quickCertQuery);
     setQuickVerifyResult(res || 'NOT_FOUND');
   };
 
@@ -648,11 +648,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <li>
                   <Link to="/login/coe" className="hover:text-white transition-colors">
                     CoE Sign-in
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/guide" className="hover:text-white transition-colors">
-                    Service Guide &amp; Fees
                   </Link>
                 </li>
               </ul>

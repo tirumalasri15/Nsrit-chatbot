@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Bell, CheckCheck, ExternalLink } from 'lucide-react';
 import { NotificationItem } from '../../types';
-import { DataStore } from '../../services/store';
 
 interface NotificationsDropdownProps {
   notifications: NotificationItem[];
@@ -41,16 +40,12 @@ export const NotificationsDropdown: React.FC<NotificationsDropdownProps> = ({
   const handleMarkAllRead = () => {
     if (onMarkAllRead) {
       onMarkAllRead();
-    } else if (studentId) {
-      DataStore.markAllNotificationsRead(studentId);
     }
   };
 
   const handleItemClick = (n: NotificationItem) => {
     if (onMarkRead) {
       onMarkRead(n.id);
-    } else {
-      DataStore.markNotificationRead(n.id);
     }
     if (n.requestId && onRequestClick) {
       onRequestClick(n.requestId);

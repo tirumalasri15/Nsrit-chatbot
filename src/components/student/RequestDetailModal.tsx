@@ -9,10 +9,10 @@ import {
   ShieldCheck,
   Eye,
 } from 'lucide-react';
-import { ServiceRequest, UploadedDocument } from '../../types';
+import { ServiceRequest } from '../../types';
 import { StatusBadge } from '../common/StatusBadge';
 import { ApplicationProgressTracker } from '../common/ApplicationProgressTracker';
-import { DataStore } from '../../services/store';
+import { apiClient } from '../../services/apiClient';
 
 interface RequestDetailModalProps {
   request: ServiceRequest | null;
@@ -31,32 +31,41 @@ export const RequestDetailModal: React.FC<RequestDetailModalProps> = ({
 }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   if (!isOpen || !request) return null;
 
   const isDocsRequired = request.status === 'Documents Required';
 
-  const handleReupload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleReupload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     setIsUploading(true);
-    setTimeout(() => {
-      const f = files[0];
-      const docItem: UploadedDocument = {
-        id: `reup_${Date.now()}`,
-        name: f.name,
-        size: `${(f.size / (1024 * 1024)).toFixed(2)} MB`,
-        type: 'pdf',
-        uploadedAt: new Date().toISOString(),
-        status: 'uploaded',
-        label: 'Re-uploaded Replacement Document',
-      };
-
-      DataStore.uploadAdditionalDocument(request.id, docItem);
-      setIsUploading(false);
+    setUploadSuccess(false);
+    setUploadError(null);
+    try {
+      await apiClient.uploadApplicationDocument(
+        request.id,
+        files[0],
+        'Re-uploaded Replacement Document',
+        'resubmitted_document'
+      );
       setUploadSuccess(true);
-    }, 800);
+    } catch (err: any) {
+      setUploadError(err?.message || 'Document upload failed.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleOpenDocument = async (docId: string) => {
+    try {
+      const { signedUrl } = await apiClient.getDocumentSignedUrl(request.id, docId);
+      window.open(signedUrl, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      setUploadError(err?.message || 'Unable to open document.');
+    }
   };
 
   return (
@@ -143,6 +152,9 @@ export const RequestDetailModal: React.FC<RequestDetailModalProps> = ({
                         <Check className="w-4 h-4" />
                         Uploaded and queued for re-verification.
                       </span>
+                    )}
+                    {uploadError && (
+                      <span className="text-xs font-semibold text-[#DC5454]">{uploadError}</span>
                     )}
                   </div>
                 </div>
@@ -273,17 +285,29 @@ export const RequestDetailModal: React.FC<RequestDetailModalProps> = ({
                         </p>
                       </div>
                     </div>
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
-                        doc.status === 'verified'
-                          ? 'bg-[#16845B]/10 text-[#16845B]'
-                          : doc.status === 'rejected'
-                          ? 'bg-[#DC5454]/10 text-[#DC5454]'
-                          : 'bg-[#F5F7FB] text-[#64748B]'
-                      }`}
-                    >
-                      {doc.status}
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {doc.fileUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDocument(doc.id)}
+                          className="px-2.5 py-1 rounded-md bg-[#F5F7FB] hover:bg-[#EEF2F8] border border-[#E5EAF1] text-[#3156A5] text-[11px] font-semibold flex items-center gap-1"
+                        >
+                          <Eye className="w-3 h-3" />
+                          View
+                        </button>
+                      )}
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
+                          doc.status === 'verified'
+                            ? 'bg-[#16845B]/10 text-[#16845B]'
+                            : doc.status === 'rejected'
+                            ? 'bg-[#DC5454]/10 text-[#DC5454]'
+                            : 'bg-[#F5F7FB] text-[#64748B]'
+                        }`}
+                      >
+                        {doc.status}
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>

@@ -1,8 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Bot, X, Send, RefreshCcw, User } from 'lucide-react';
 import { StudentProfile, ServiceRequest, ChatMessage, NoticeItem } from '../../types';
-import { NSRIT_NOTICES } from '../../data/servicesData';
-import { DataStore } from '../../services/store';
 import { answerQueryDeterministically } from '../../utils/emsKnowledge';
 
 interface ChatbotDrawerProps {
@@ -22,8 +20,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   students: propStudents,
   notices: propNotices,
 }) => {
-  const activeStudents = propStudents && propStudents.length > 0 ? propStudents : DataStore.getStudents();
-  const activeNotices = propNotices && propNotices.length > 0 ? propNotices : NSRIT_NOTICES;
+  const activeStudents = propStudents || [];
+  const activeNotices = propNotices || [];
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
@@ -31,7 +29,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       role: 'assistant',
       text: `Hi ${
         student ? student.name.split(' ')[0] : 'there'
-      }! I am the **NSRIT EMS Assistant** (${activeNotices.length} circulars • ${activeStudents.length} students).\n\nAsk me about:\n- Exam dates, fees & deadlines\n- Student roll no, CGPA & toppers\n- Certificate services & request status`,
+      }! I am the **NSRIT EMS Assistant**.\n\nAsk me about:\n- Exam procedures & certificate services\n- Required documents & processing times\n- Your application & circular updates`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);

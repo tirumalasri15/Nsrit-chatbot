@@ -1,7 +1,12 @@
-import React from 'react';
-import { Bell, CheckCheck, ExternalLink } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Bell, BellOff, CheckCheck, ExternalLink } from 'lucide-react';
 import { NotificationItem } from '../../types';
 import { EmptyState } from '../common/EmptyState';
+import {
+  disableBrowserPushNotifications,
+  enableBrowserPushNotifications,
+  getCurrentPushStatus,
+} from '../../utils/pushNotifications';
 
 interface StudentNotificationsViewProps {
   notifications: NotificationItem[];
@@ -17,6 +22,42 @@ export const StudentNotificationsView: React.FC<StudentNotificationsViewProps> =
   onRequestClick,
 }) => {
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const [pushState, setPushState] = useState<{
+    supported: boolean;
+    permission: NotificationPermission | 'unsupported';
+    subscribed: boolean;
+    serverConfigured: boolean;
+  } | null>(null);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+
+  const loadPushStatus = async () => {
+    const s = await getCurrentPushStatus();
+    setPushState(s);
+  };
+
+  useEffect(() => {
+    loadPushStatus();
+  }, []);
+
+  const handleTogglePush = async () => {
+    setPushBusy(true);
+    setPushFeedback(null);
+    try {
+      if (pushState?.subscribed) {
+        await disableBrowserPushNotifications();
+        setPushFeedback('Browser push notifications disabled.');
+      } else {
+        const res = await enableBrowserPushNotifications();
+        setPushFeedback(res.message);
+      }
+      await loadPushStatus();
+    } catch (err: any) {
+      setPushFeedback(err?.message || 'Unable to update push settings.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const badgeStyle = (type: NotificationItem['type']) => {
     if (type === 'success') return 'bg-[#16845B]/10 text-[#16845B]';
@@ -39,23 +80,58 @@ export const StudentNotificationsView: React.FC<StudentNotificationsViewProps> =
           </p>
         </div>
 
-        {unreadCount > 0 && (
-          <button
-            type="button"
-            onClick={onMarkAllRead}
-            className="px-4 py-2 rounded-lg bg-white hover:bg-[#F5F7FB] border border-[#E5EAF1] text-xs font-semibold text-[#3156A5] flex items-center gap-1.5 self-start sm:self-auto transition-colors"
-          >
-            <CheckCheck className="w-4 h-4" />
-            <span>Mark all as read</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {pushState?.supported && (
+            <button
+              type="button"
+              disabled={pushBusy || !pushState.serverConfigured}
+              onClick={handleTogglePush}
+              className={`px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+                pushState.subscribed
+                  ? 'bg-[#16845B]/10 border-[#16845B]/25 text-[#16845B]'
+                  : 'bg-white hover:bg-[#F5F7FB] border-[#E5EAF1] text-[#1E3A5F]'
+              }`}
+              title={
+                !pushState.serverConfigured
+                  ? 'Configure VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY on the server to enable browser push.'
+                  : undefined
+              }
+            >
+              {pushState.subscribed ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
+              <span>
+                {!pushState.serverConfigured
+                  ? 'Push Key Missing'
+                  : pushState.subscribed
+                  ? 'Browser Push Active'
+                  : 'Enable Browser Push'}
+              </span>
+            </button>
+          )}
+
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={onMarkAllRead}
+              className="px-4 py-2 rounded-lg bg-white hover:bg-[#F5F7FB] border border-[#E5EAF1] text-xs font-semibold text-[#3156A5] flex items-center gap-1.5 transition-colors"
+            >
+              <CheckCheck className="w-4 h-4" />
+              <span>Mark all as read</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {pushFeedback && (
+        <div className="px-4 py-2.5 rounded-xl bg-white border border-[#E5EAF1] text-xs text-[#1E3A5F]">
+          {pushFeedback}
+        </div>
+      )}
 
       {notifications.length === 0 ? (
         <EmptyState
           icon={Bell}
           title="No notifications yet"
-          description="Application submission confirmations, document verification alerts, and certificate readiness notices will appear here."
+          description="Application submission confirmations, document verification alerts, circulars, and certificate readiness notices will appear here."
         />
       ) : (
         <div className="bg-white rounded-xl border border-[#E5EAF1] divide-y divide-[#E5EAF1] shadow-[0_1px_2px_rgba(30,58,95,0.04)] overflow-hidden">
